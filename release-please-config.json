@@ -20,6 +20,7 @@
   "packages": {
     ".": {
       "release-type": "simple",
+      "release-as": "0.1.0",
       "package-name": "hass-samsung-dongle-local",
       "extra-files": [
         {

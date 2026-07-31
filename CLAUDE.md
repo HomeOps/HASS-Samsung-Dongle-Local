@@ -62,7 +62,10 @@ classes (oven, fridge, AC) should work without code changes.
 - **Versioning:** release-please bumps `custom_components/samsung_dongle_local/manifest.json`
   `version` via `extra-files` (jsonpath `$.version`) and `.release-please-manifest.json`.
   Do not hand-edit the version — let the release PR do it.
-- Bootstrap version is `0.0.0`; the first `feat:` produces the `0.1.0` release PR.
+- Bootstrap version is `0.0.0`. release-please would otherwise jump straight to `1.0.0` on the
+  first release, so `release-as: "0.1.0"` is pinned in `release-please-config.json`.
+  **Remove that key once the 0.1.0 release PR is merged** — leaving it pinned would freeze every
+  later release at 0.1.0.
 - **CI:** `validate.yml` (hassfest + HACS), `tests.yml` (pytest + docker smoke). Keep all green.
 - Tests stub `build_contexts` and the `DongleClient` methods — the AC14K_M certificate is public
   but deliberately **not vendored**, so no test may require real certificate material.
