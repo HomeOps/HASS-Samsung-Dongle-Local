@@ -107,6 +107,28 @@ def test_unparseable_responses_raise(raw: bytes) -> None:
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
+        ("RinseHold", "rinse_hold"),
+        ("ExtraHigh", "extra_high"),
+        ("None", "none"),
+        ("Normal", "normal"),
+        ("Weightsensing", "weightsensing"),
+        ("TapCold", "tap_cold"),
+    ],
+)
+def test_slugify_state(value: str, expected: str) -> None:
+    """Samsung's CamelCase becomes a valid HA enum slug.
+
+    Not cosmetic: hassfest rejects translation keys outside [a-z0-9-_]+, so an
+    enum keeping the vendor casing cannot have translated state names at all.
+    """
+    from custom_components.samsung_dongle_local.sensor import slugify_state
+
+    assert slugify_state(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
         ("01:15:00", 75),
         ("00:46:00", 46),
         ("00:00:00", 0),

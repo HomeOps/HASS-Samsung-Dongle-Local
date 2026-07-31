@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -35,6 +36,18 @@ class DongleSensorDescription(SensorEntityDescription):
     # gives HA long-term statistics (time-in-state) and translatable state
     # names. Absent => it stays a plain string sensor.
     options_fn: Callable[[dict[str, Any], dict[str, Any]], list[str] | None] | None = None
+
+
+def slugify_state(value: str) -> str:
+    """Samsung's CamelCase -> a Home Assistant enum slug.
+
+    ``RinseHold`` -> ``rinse_hold``, ``None`` -> ``none``.
+
+    Required, not cosmetic: hassfest rejects translation keys that are not
+    ``[a-z0-9-_]+``, so an enum whose states keep the vendor casing cannot have
+    translated names at all.
+    """
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", value).lower()
 
 
 def _op(key: str) -> Callable[[dict, dict], Any]:
@@ -158,7 +171,12 @@ class DongleSensor(DongleEntity, SensorEntity):
 
     @property
     def native_value(self) -> Any:
-        return self.entity_description.value_fn(self._operation, self._appliance)
+        value = self.entity_description.value_fn(self._operation, self._appliance)
+        # Enum states are slugified to satisfy HA's translation key rules; the
+        # plain string sensors keep the appliance's own casing.
+        if self.entity_description.options_fn is not None and isinstance(value, str):
+            return slugify_state(value)
+        return value
 
     @property
     def options(self) -> list[str] | None:
@@ -175,7 +193,7 @@ class DongleSensor(DongleEntity, SensorEntity):
         advertised = self.entity_description.options_fn(self._operation, self._appliance)
         if not advertised:
             return None
-        options = list(advertised)
+        options = [slugify_state(option) for option in advertised]
         current = self.native_value
         if isinstance(current, str) and current not in options:
             options.append(current)

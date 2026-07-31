@@ -55,10 +55,10 @@ async def test_washer_entities(hass: HomeAssistant, mock_client) -> None:
 
     soil = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_soil_level")
     assert soil is not None
-    assert hass.states.get(soil).state == "Normal"
+    assert hass.states.get(soil).state == "normal"
 
     spin = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_spin_level")
-    assert hass.states.get(spin).state == "ExtraHigh"
+    assert hass.states.get(spin).state == "extra_high"
 
     # remainingTime "00:46:00" is surfaced as minutes.
     remaining = ent_reg.async_get_entity_id(
@@ -83,7 +83,7 @@ async def test_dryer_entities(hass: HomeAssistant, mock_client) -> None:
 
     dry_level = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{DRYER_UUID}_dry_level")
     assert dry_level is not None
-    assert hass.states.get(dry_level).state == "Normal"
+    assert hass.states.get(dry_level).state == "normal"
 
     wrinkle = ent_reg.async_get_entity_id(
         "binary_sensor", DOMAIN, f"{DRYER_UUID}_wrinkle_prevent"
@@ -130,23 +130,25 @@ async def test_enum_options_come_from_the_appliance(
     progress_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_progress")
     progress = hass.states.get(progress_id)
     assert progress.attributes["device_class"] == "enum"
+    # Slugified: hassfest rejects translation keys that are not [a-z0-9-_]+,
+    # so enum states cannot keep Samsung's CamelCase.
     assert progress.attributes["options"] == [
-        "None",
-        "Weightsensing",
-        "Wash",
-        "Rinse",
-        "Spin",
-        "Finish",
+        "none",
+        "weightsensing",
+        "wash",
+        "rinse",
+        "spin",
+        "finish",
     ]
 
     spin_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_spin_level")
     assert hass.states.get(spin_id).attributes["options"] == [
-        "RinseHold",
-        "NoSpin",
-        "Low",
-        "Medium",
-        "High",
-        "ExtraHigh",
+        "rinse_hold",
+        "no_spin",
+        "low",
+        "medium",
+        "high",
+        "extra_high",
     ]
 
     # state has no advertised vocabulary, so it must stay a plain sensor --
@@ -175,8 +177,8 @@ async def test_unadvertised_value_does_not_break_the_entity(
     spin_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_spin_level")
     spin = hass.states.get(spin_id)
 
-    assert spin.state == "SomethingNewInFirmware"
-    assert "SomethingNewInFirmware" in spin.attributes["options"]
+    assert spin.state == "something_new_in_firmware"
+    assert "something_new_in_firmware" in spin.attributes["options"]
 
 
 async def test_child_lock_reported(hass: HomeAssistant, mock_client) -> None:
