@@ -94,6 +94,30 @@ Home Assistant must be able to reach the appliance on port 8888, and the applian
 reach Home Assistant on 8889. On a segmented network, put HA on the appliance's VLAN or open those
 ports between them.
 
+#### Getting the token yourself
+
+If you would rather hold the token, or Home Assistant cannot reach the appliance from where it
+runs, `tools/get_token.py` performs the same handshake standalone. It imports the integration's
+own client, so there is one implementation of the protocol rather than two that can drift.
+
+```bash
+python tools/get_token.py --host 192.168.1.50 --cert ca.crt --key ca.key --verify
+```
+
+It probes first and tells you if the appliance is actually the newer CoAP-DTLS generation, works
+out which of your interfaces can reach it for the callback (override with `--callback-ip` on a
+multi-homed host), and on failure ranks the likely causes rather than just reporting no token.
+
+Paste the result into the **Device token** field and the config flow skips pairing entirely.
+
+> Re-pairing appears to be **idempotent** — repeated pairings returned the same token in testing,
+> rather than rotating it and invalidating the old one. That was observed twice on one appliance,
+> so treat it as likely rather than guaranteed, and keep a copy of a token that works.
+
+> `tools/get_token.py` has **not been run end to end** against an appliance. The protocol code it
+> calls is the same code the integration uses in production, but the CLI wrapper itself is
+> untested. Reports welcome.
+
 ## Entities
 
 Created only when the appliance reports the underlying field.
