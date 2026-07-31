@@ -56,8 +56,21 @@ classes (oven, fridge, AC) should work without code changes.
 - A rejected token means a factory/network reset, and recovery needs physical access — so the
   coordinator raises `ConfigEntryAuthFailed`, not `UpdateFailed`.
 
-## Conventions
-- **Conventional Commits** (release-please): `feat:`, `fix:`, `docs:`, `chore:`, `ci:`, …
+## Branch policy
+
+**Never commit directly to `main`.** Feature branch -> PR -> green CI -> merge. Every time,
+including one-line fixes and doc changes.
+
+This was violated during the initial build and it caused exactly the failure the rule prevents: a
+hassfest error landed on `main`, and a second commit was pushed on top before CI reported it. On a
+branch it would never have reached `main` at all.
+
+release-please opening a release PR does **not** satisfy this. That PR publishes what is already on
+`main`; it is not review of the change.
+
+Wait for CI to go green before pushing anything further. Do not stack commits on an unverified base.
+
+## Conventions- **Conventional Commits** (release-please): `feat:`, `fix:`, `docs:`, `chore:`, `ci:`, …
   PR titles drive the changelog and version bump.
 - **Versioning:** release-please bumps `custom_components/samsung_dongle_local/manifest.json`
   `version` via `extra-files` (jsonpath `$.version`) and `.release-please-manifest.json`.
