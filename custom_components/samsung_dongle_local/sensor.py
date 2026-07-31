@@ -30,6 +30,11 @@ class DongleSensorDescription(SensorEntityDescription):
     # Only create the entity if the appliance actually reports the field --
     # washers and dryers share a schema but populate different halves of it.
     exists_fn: Callable[[dict[str, Any], dict[str, Any]], bool]
+    # Where the appliance advertises this field's vocabulary, e.g.
+    # supportedProgress. Present => the sensor becomes a proper enum, which
+    # gives HA long-term statistics (time-in-state) and translatable state
+    # names. Absent => it stays a plain string sensor.
+    options_fn: Callable[[dict[str, Any], dict[str, Any]], list[str] | None] | None = None
 
 
 def _op(key: str) -> Callable[[dict, dict], Any]:
@@ -44,12 +49,17 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
     DongleSensorDescription(
         key="state",
         translation_key="state",
+        # Deliberately NOT an enum: the payload advertises no vocabulary for
+        # this field. Only "Ready" and "Run" have been observed, and an enum
+        # that meets an unlisted value breaks the entity mid-cycle.
         value_fn=_op("state"),
         exists_fn=lambda op, _a: "state" in op,
     ),
     DongleSensorDescription(
         key="progress",
         translation_key="progress",
+        device_class=SensorDeviceClass.ENUM,
+        options_fn=_op("supportedProgress"),
         value_fn=_op("progress"),
         exists_fn=lambda op, _a: "progress" in op,
     ),
@@ -75,6 +85,8 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
     DongleSensorDescription(
         key="dry_level",
         translation_key="dry_level",
+        device_class=SensorDeviceClass.ENUM,
+        options_fn=_app("supportedDryLevel"),
         value_fn=_app("dryLevel"),
         exists_fn=lambda _op, a: "dryLevel" in a,
     ),
@@ -90,12 +102,16 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
     DongleSensorDescription(
         key="soil_level",
         translation_key="soil_level",
+        device_class=SensorDeviceClass.ENUM,
+        options_fn=_app("supportedSoilLevel"),
         value_fn=_app("soilLevel"),
         exists_fn=lambda _op, a: "soilLevel" in a,
     ),
     DongleSensorDescription(
         key="spin_level",
         translation_key="spin_level",
+        device_class=SensorDeviceClass.ENUM,
+        options_fn=_app("supportedSpinLevel"),
         value_fn=_app("spinLevel"),
         exists_fn=lambda _op, a: "spinLevel" in a,
     ),
@@ -103,6 +119,8 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
     DongleSensorDescription(
         key="water_temperature",
         translation_key="water_temperature",
+        device_class=SensorDeviceClass.ENUM,
+        options_fn=_app("supportedWaterTemperature"),
         value_fn=_app("waterTemperature"),
         exists_fn=lambda _op, a: "waterTemperature" in a,
     ),
@@ -141,3 +159,36 @@ class DongleSensor(DongleEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value_fn(self._operation, self._appliance)
+
+    @property
+    def options(self) -> list[str] | None:
+        """Vocabulary for enum sensors, taken from the appliance itself.
+
+        The current value is appended if the appliance ever reports something
+        outside its own advertised list. An enum sensor whose state is not in
+        ``options`` raises and goes unknown, and this protocol was reverse
+        engineered from two appliances -- better to surface an unexpected value
+        than to break the entity mid-cycle.
+        """
+        if self.entity_description.options_fn is None:
+            return None
+        advertised = self.entity_description.options_fn(self._operation, self._appliance)
+        if not advertised:
+            return None
+        options = list(advertised)
+        current = self.native_value
+        if isinstance(current, str) and current not in options:
+            options.append(current)
+        return options
+
+    @property
+    def device_class(self) -> SensorDeviceClass | None:
+        """Drop back to a plain sensor when the appliance advertises no vocabulary.
+
+        ``device_class`` is fixed per description, but whether a vocabulary
+        exists is per appliance -- an untested model may omit the
+        ``supported*`` list entirely, and ENUM without options is invalid.
+        """
+        if self.entity_description.options_fn is not None and not self.options:
+            return None
+        return self.entity_description.device_class

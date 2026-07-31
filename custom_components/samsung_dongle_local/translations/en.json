@@ -29,14 +29,69 @@
   "entity": {
     "sensor": {
       "state": { "name": "State" },
-      "progress": { "name": "Progress" },
+      "progress": {
+        "name": "Progress",
+        "state": {
+          "None": "Idle",
+          "Weightsensing": "Weight sensing",
+          "Wash": "Wash",
+          "Rinse": "Rinse",
+          "Spin": "Spin",
+          "Drying": "Drying",
+          "Cooling": "Cooling",
+          "Finish": "Finished"
+        }
+      },
       "progress_percentage": { "name": "Progress percentage" },
       "remaining_time": { "name": "Remaining time" },
-      "dry_level": { "name": "Dry level" },
+      "dry_level": {
+        "name": "Dry level",
+        "state": {
+          "None": "Not set",
+          "Damp": "Damp",
+          "Less": "Less",
+          "Normal": "Normal",
+          "More": "More",
+          "Very": "Very"
+        }
+      },
       "dry_time": { "name": "Dry time" },
-      "soil_level": { "name": "Soil level" },
-      "spin_level": { "name": "Spin level" },
-      "water_temperature": { "name": "Water temperature" }
+      "soil_level": {
+        "name": "Soil level",
+        "state": {
+          "None": "Not set",
+          "Light": "Light",
+          "Down": "Down",
+          "Normal": "Normal",
+          "Up": "Up",
+          "Heavy": "Heavy"
+        }
+      },
+      "spin_level": {
+        "name": "Spin level",
+        "state": {
+          "RinseHold": "Rinse hold",
+          "NoSpin": "No spin",
+          "Low": "Low",
+          "Medium": "Medium",
+          "High": "High",
+          "ExtraHigh": "Extra high"
+        }
+      },
+      "water_temperature": {
+        "name": "Water temperature",
+        "state": {
+          "None": "Not set",
+          "TapCold": "Tap cold",
+          "Cold": "Cold",
+          "Warm": "Warm",
+          "MediumLow": "Medium low",
+          "Medium": "Medium",
+          "Hot": "Hot",
+          "ExtraLow": "Extra low",
+          "ExtraHot": "Extra hot"
+        }
+      }
     },
     "binary_sensor": {
       "running": { "name": "Running" },

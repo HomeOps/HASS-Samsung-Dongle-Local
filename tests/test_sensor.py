@@ -21,6 +21,7 @@ from .const import (
     DRYER_UUID,
     KEY_PEM,
     SAMPLE_DRYER,
+    SAMPLE_WASHER,
     SAMPLE_WASHER_RUNNING,
     WASHER_HOST,
     WASHER_TOKEN,
@@ -113,6 +114,69 @@ async def test_running_derived_from_state_and_progress(
 
     running = ent_reg.async_get_entity_id("binary_sensor", DOMAIN, f"{WASHER_UUID}_running")
     assert hass.states.get(running).state == "on"
+
+
+async def test_enum_options_come_from_the_appliance(
+    hass: HomeAssistant, mock_client
+) -> None:
+    """Enum vocabularies are read from the appliance's own supported* lists.
+
+    That is what makes untested appliance classes work without code changes --
+    nothing here hardcodes what a washer or dryer can report.
+    """
+    await _setup(hass, WASHER_HOST, WASHER_UUID, WASHER_TOKEN)
+    ent_reg = er.async_get(hass)
+
+    progress_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_progress")
+    progress = hass.states.get(progress_id)
+    assert progress.attributes["device_class"] == "enum"
+    assert progress.attributes["options"] == [
+        "None",
+        "Weightsensing",
+        "Wash",
+        "Rinse",
+        "Spin",
+        "Finish",
+    ]
+
+    spin_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_spin_level")
+    assert hass.states.get(spin_id).attributes["options"] == [
+        "RinseHold",
+        "NoSpin",
+        "Low",
+        "Medium",
+        "High",
+        "ExtraHigh",
+    ]
+
+    # state has no advertised vocabulary, so it must stay a plain sensor --
+    # an enum meeting an unlisted value would break the entity mid-cycle.
+    state_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_state")
+    assert "options" not in hass.states.get(state_id).attributes
+
+
+async def test_unadvertised_value_does_not_break_the_entity(
+    hass: HomeAssistant, mock_client
+) -> None:
+    """A value outside the appliance's own list is surfaced, not dropped.
+
+    An enum sensor whose state is missing from ``options`` raises and goes
+    unknown. This protocol was reverse engineered from two appliances, so an
+    unexpected value must degrade gracefully.
+    """
+    payload = {
+        **SAMPLE_WASHER,
+        "Washer": {**SAMPLE_WASHER["Washer"], "spinLevel": "SomethingNewInFirmware"},
+    }
+    mock_client.get_device.return_value = payload
+    await _setup(hass, WASHER_HOST, WASHER_UUID, WASHER_TOKEN)
+
+    ent_reg = er.async_get(hass)
+    spin_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_spin_level")
+    spin = hass.states.get(spin_id)
+
+    assert spin.state == "SomethingNewInFirmware"
+    assert "SomethingNewInFirmware" in spin.attributes["options"]
 
 
 async def test_child_lock_reported(hass: HomeAssistant, mock_client) -> None:
