@@ -1,0 +1,166 @@
+# Samsung Dongle (Local)
+
+Local, no-cloud Home Assistant / HACS integration for **older Samsung appliances fitted with a
+`DONGLE_` Wi-Fi module** — the pre-RT-OCF generation (roughly 2016–2018) that speaks a
+certificate-authenticated REST API on TCP **8888**.
+
+No SmartThings account, no Samsung servers, no API fees. The appliances work with their internet
+access removed entirely.
+
+> **Not the same as [LocalThings](https://github.com/mbillow/localthings).** That integration
+> covers *newer* Samsung appliances speaking CoAP over DTLS on UDP 49152–49160. This one covers the
+> older hardware those projects explicitly exclude. The two are complementary — see
+> [Which integration do I need?](#which-integration-do-i-need) below.
+
+## Which integration do I need?
+
+Scan the appliance:
+
+```bash
+nmap -Pn -p 8888 <ip>            # TCP
+nmap -Pn -sU -p 49152-49160 <ip> # UDP (needs root)
+```
+
+| Result | Use |
+|---|---|
+| **8888/tcp open**, no DTLS ports | **This integration** |
+| 8888 closed, **49153–49155 responding** | [LocalThings](https://github.com/mbillow/localthings) |
+
+A quicker tell: read the TLS certificate on 8888. If it says `CN=DA_SET, O=Samsung Electronics`,
+you are in the right place.
+
+```bash
+openssl s_client -tls1 -cipher 'ALL:@SECLEVEL=0' -connect <ip>:8888 </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject
+```
+
+Note the `-tls1` and `@SECLEVEL=0` — these appliances negotiate **TLS 1.0 only**, and a modern
+OpenSSL refuses them by default.
+
+## Supported
+
+Confirmed working:
+
+| Appliance | Model | Reports |
+|---|---|---|
+| Washer | `WF50K7500AV` (`DONGLE_WF7500`) | state, progress, remaining time, soil level, spin level, water temperature, child lock |
+| Dryer | `DV50K7500E` (`DONGLE_DV50K7500Ex`) | state, progress, remaining time, dry level, dry time, wrinkle prevent, child lock |
+
+The payload schema is shared across appliance types, and entities are created from the fields your
+appliance actually reports — so ovens, fridges and air conditioners on the same firmware family
+should surface whatever they expose without code changes. Reports of other models are welcome.
+
+## Installation
+
+HACS → ⋮ → Custom repositories → add this repo as an **Integration**, install, restart Home
+Assistant. Or copy `custom_components/samsung_dongle_local/` into your config directory.
+
+Then **Settings → Devices & Services → Add Integration → Samsung Dongle (Local)**.
+
+## Setup
+
+You need two things: the **AC14K_M CA certificate and key**, and a **device token** per appliance.
+
+### The certificate
+
+This repo does not ship it. It is Samsung's `AC14K_M` intermediate CA — public for years and
+present in every SmartThings client. Obtain it the same way
+[LocalThings](https://github.com/mbillow/localthings) documents, via the `smartthings-local`
+project's [`setup_cert.py`](https://github.com/QuiteYellow/SmartThings-Local/blob/main/setup_cert.py).
+
+Paste the certificate and private key into the config flow. **Only the first appliance needs
+this** — subsequent ones reuse the stored material automatically.
+
+### The token
+
+Leave the token field blank and the integration will pair for you. That handshake is fiddly enough
+by hand that automating it is most of this project's value:
+
+1. Home Assistant opens a TLS listener on port **8889**
+2. It POSTs `/devicetoken/request` with a `Host:` header naming *itself*, which is how the
+   appliance learns where to deliver the token
+3. You press the confirmation button on the appliance
+4. The appliance connects back and POSTs `/devicetoken/response` carrying the token
+
+**Before pairing, turn Child Lock OFF.** Samsung disables Smart Control entirely while it is
+engaged. The panel still beeps on every press, so a locked machine is indistinguishable from a
+working one that is ignoring you. This is the single most likely reason pairing fails.
+
+When prompted, press **Smart Control** once. On some washers it must first be *held* about three
+seconds to light its indicator — but do not keep holding: if `AP` appears on the display the
+appliance has entered onboarding mode and left your Wi-Fi.
+
+Home Assistant must be able to reach the appliance on port 8888, and the appliance must be able to
+reach Home Assistant on 8889. On a segmented network, put HA on the appliance's VLAN or open those
+ports between them.
+
+## Entities
+
+Created only when the appliance reports the underlying field.
+
+**Sensors** — state, progress, progress percentage, remaining time, dry level, dry time,
+soil level, spin level, water temperature
+
+**Binary sensors** — running, power, child lock, wrinkle prevent
+
+`Running` is derived from `state` *and* `progress` together, because neither is reliable alone:
+`progress` reads `None` both while idle and briefly at cycle start, and `state` reads `Ready` on an
+idle machine that merely has a cycle selected.
+
+`Remaining time` while idle is the **estimate for the selected cycle**, not a countdown. It only
+counts down once a cycle is running.
+
+## How the protocol works
+
+Authentication is two independent gates:
+
+1. **The client certificate** opens the channel. It identifies nobody — it ships in every
+   SmartThings install. Without it nginx answers `400 No required SSL certificate was sent`.
+2. **The bearer token** is the real credential, issued only after a physical button press.
+
+That is a defensible design given a public certificate: the actual authorization gate is put
+somewhere the network cannot reach. Anyone on your LAN can request a token all day and gets
+nothing without standing at the machine.
+
+The token is **not bound to a source IP** — one obtained from any host works from any other — and
+survives reboots and VLAN changes, because it identifies the paired *client*, not the appliance's
+address. Re-pairing is idempotent: repeated pairings return the same token rather than rotating it.
+
+### Implementation notes
+
+The client is hand-rolled rather than aiohttp, for three reasons:
+
+1. **TLS 1.0 only.** TLS 1.1 and 1.2 are refused; a default `SSLContext` cannot connect at all.
+2. **Mutual TLS** with the AC14K_M certificate is mandatory.
+3. **The appliance emits a malformed header** — `X-API-Version : v1.0.0`, with a space before the
+   colon. Python's email-based parsers (behind both `http.client` and `http.server`) read that as
+   a missing header/body separator: they discard **every header after it, `Content-Length`
+   included**, and move the remainder into the message payload. On the request side that is fatal —
+   `http.server` has no `Content-Length`, never reads the body, and the pairing token is silently
+   lost while the appliance is answering perfectly. The parser here is deliberately tolerant.
+
+A pairing request stays pending for about **63 seconds** then expires, and only one POST per window
+is meaningful — a second POST while one is pending returns `403` and tells you nothing.
+
+## Limitations
+
+- **Read-only.** The API exposes `supported*` value lists implying writes are possible, but no
+  control has been implemented or tested. Actuating a real appliance deserves deliberate work.
+- **No push.** The appliance offers no subscription mechanism, so this polls every 30 seconds.
+- **One session at a time** on some firmware — if the SmartThings app is actively talking to the
+  appliance, local requests may be refused.
+- Losing the token requires **physical access** to re-pair. That is by design.
+
+## Credits
+
+The AC14K_M certificate chain and the `/devicetoken/request` → `:8889` callback flow were worked
+out by the Samsung air-conditioner community long before this integration existed —
+[samsungrac](https://github.com/SebuZet/samsungrac),
+[samsung-appliance-token](https://github.com/brayStorm/samsung-appliance-token) and
+[samsung-aircon-8888-get-token](https://github.com/hmmferreira/samsung-aircon-8888-get-token).
+This project applies that protocol to laundry appliances, which nothing else covered, and folds the
+pairing dance into a config flow.
+
+## License
+
+MIT

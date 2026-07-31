@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+*.log
+
+# never commit credential material
+*.pem
+*.key
+*.crt
+*-devicetoken.txt
+secrets.yaml

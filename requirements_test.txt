@@ -1,0 +1,8 @@
+# Test dependencies. pytest-homeassistant-custom-component brings in a real
+# Home Assistant build plus the pytest/pytest-asyncio harness and the
+# enable_custom_integrations fixture used by the tests.
+#
+# This integration has no runtime dependencies -- the appliance client is
+# stdlib asyncio + ssl, because the appliance needs TLS 1.0, a client
+# certificate, and a tolerant HTTP parser that aiohttp cannot provide.
+pytest-homeassistant-custom-component
