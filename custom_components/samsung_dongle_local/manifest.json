@@ -1,12 +1,14 @@
 {
   "domain": "samsung_dongle_local",
   "name": "Samsung Dongle (Local)",
-  "codeowners": ["@ocalvo"],
+  "codeowners": [
+    "@ocalvo"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/HomeOps/HASS-Samsung-Dongle-Local",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/HomeOps/HASS-Samsung-Dongle-Local/issues",
   "requirements": [],
-  "version": "0.0.0"
+  "version": "0.1.0"
 }
