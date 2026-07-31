@@ -44,14 +44,12 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
     DongleSensorDescription(
         key="state",
         translation_key="state",
-        icon="mdi:state-machine",
         value_fn=_op("state"),
         exists_fn=lambda op, _a: "state" in op,
     ),
     DongleSensorDescription(
         key="progress",
         translation_key="progress",
-        icon="mdi:progress-clock",
         value_fn=_op("progress"),
         exists_fn=lambda op, _a: "progress" in op,
     ),
@@ -60,7 +58,6 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         translation_key="progress_percentage",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        icon="mdi:percent",
         value_fn=_op("progressPercentage"),
         exists_fn=lambda op, _a: "progressPercentage" in op,
     ),
@@ -69,7 +66,6 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         translation_key="remaining_time",
         native_unit_of_measurement=UnitOfTime.MINUTES,
         device_class=SensorDeviceClass.DURATION,
-        icon="mdi:timer-sand",
         # Note: while idle this is the *estimate* for the selected cycle, not
         # a countdown. It only counts down once a cycle is running.
         value_fn=lambda op, _a: parse_hhmmss(op.get("remainingTime")),
@@ -79,7 +75,6 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
     DongleSensorDescription(
         key="dry_level",
         translation_key="dry_level",
-        icon="mdi:tumble-dryer",
         value_fn=_app("dryLevel"),
         exists_fn=lambda _op, a: "dryLevel" in a,
     ),
@@ -88,7 +83,6 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         translation_key="dry_time",
         native_unit_of_measurement=UnitOfTime.MINUTES,
         device_class=SensorDeviceClass.DURATION,
-        icon="mdi:timer",
         value_fn=lambda _op, a: parse_hhmmss(a.get("dryTime")),
         exists_fn=lambda _op, a: "dryTime" in a,
     ),
@@ -96,14 +90,12 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
     DongleSensorDescription(
         key="soil_level",
         translation_key="soil_level",
-        icon="mdi:liquid-spot",
         value_fn=_app("soilLevel"),
         exists_fn=lambda _op, a: "soilLevel" in a,
     ),
     DongleSensorDescription(
         key="spin_level",
         translation_key="spin_level",
-        icon="mdi:rotate-3d-variant",
         value_fn=_app("spinLevel"),
         exists_fn=lambda _op, a: "spinLevel" in a,
     ),
@@ -111,7 +103,6 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
     DongleSensorDescription(
         key="water_temperature",
         translation_key="water_temperature",
-        icon="mdi:thermometer-water",
         value_fn=_app("waterTemperature"),
         exists_fn=lambda _op, a: "waterTemperature" in a,
     ),

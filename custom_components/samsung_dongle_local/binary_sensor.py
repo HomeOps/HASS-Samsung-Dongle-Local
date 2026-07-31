@@ -62,7 +62,6 @@ BINARY_SENSORS: tuple[DongleBinarySensorDescription, ...] = (
     DongleBinarySensorDescription(
         key="child_lock",
         translation_key="child_lock",
-        icon="mdi:account-lock",
         # "Ready" means unlocked. Worth surfacing: while Child Lock is engaged
         # Samsung disables Smart Control entirely, so pairing and any future
         # remote control silently stop working.
@@ -72,7 +71,6 @@ BINARY_SENSORS: tuple[DongleBinarySensorDescription, ...] = (
     DongleBinarySensorDescription(
         key="wrinkle_prevent",
         translation_key="wrinkle_prevent",
-        icon="mdi:tshirt-crew",
         value_fn=lambda _op, a: a.get("wrinklePrevent") == "On",
         exists_fn=lambda _op, a: "wrinklePrevent" in a,
     ),
