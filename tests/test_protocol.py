@@ -124,6 +124,47 @@ async def test_fragmented_callback_keeps_malformed_header():
 
 
 @pytest.mark.parametrize(
+    "operation",
+    [
+        {"progressPercentage": 40, "remainingTime": "00:12:00"},
+        {"progressPercentage": 43},
+        {"progress": "Finish", "remainingTime": "00:00:00"},
+    ],
+)
+async def test_flexdry_partial_event_is_only_a_refresh_hint(operation):
+    """Synthetic copy of the observed envelope, not a full Device state."""
+    body = json.dumps(
+        {
+            "Notification": {
+                "Events": [
+                    {
+                        "Operation": operation,
+                        "event": "Notified",
+                        "eventTime": "2026-01-01T12:00:00",
+                        "resourceURI": "/devices/0/operation",
+                        "uuid": "EXAMPLE_EVENT_ONLY",
+                    }
+                ],
+                "subscriptionURI": "/subscriptions/7",
+            }
+        }
+    ).encode()
+    hint = MagicMock()
+    push = listener(callback=hint)
+    reader = asyncio.StreamReader()
+    reader.feed_data(packet(body))
+    reader.feed_eof()
+    writer = MagicMock()
+    writer.get_extra_info.return_value = ("192.0.2.10", 12345)
+    writer.drain = AsyncMock()
+    writer.wait_closed = AsyncMock()
+    await push._handle(reader, writer)
+    hint.assert_called_once_with()  # incomplete vendor deltas are never HA state
+    assert push.received == 1
+    assert writer.write.call_args.args[0].startswith(b"HTTP/1.1 200 OK")
+
+
+@pytest.mark.parametrize(
     "raw",
     [
         packet().replace(b"POST ", b"GET "),

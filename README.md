@@ -163,10 +163,22 @@ synthetic regression tests. Do not rely on this integration for unattended appli
 
 ### Optional local change notifications (experimental)
 
-Some firmware **does have `/subscriptions`**. On a FlexDry, authenticated subscription listing,
-creation (201), readback and deletion (204) were confirmed without changing Samsung's existing
-cloud subscriptions. However, no callback was received during the initial local tests, including
-a Pause transition. This is **not yet a hardware-verified replacement for polling**.
+Some firmware **does have `/subscriptions`**. On a DVE60M9900/A3 FlexDry, authenticated
+subscription listing, creation (201), readback and deletion (204) were confirmed without
+changing Samsung's existing cloud subscriptions. Real HTTPS events were then received by this
+branch's `LocalPush` listener running on HA's appliance-facing network interface. Event-driven
+authenticated reads confirmed changing cycle progress and remaining time, then a genuine
+`Run`/`Finish`, 100%, zero-minute completion. Eleven accepted callbacks were observed through
+that completion; shutdown removed the owned subscription and preserved the exact original list.
+The isolated hardware
+test did not install the development integration into production HA; HA lifecycle behavior is
+covered separately by the automated harness. Other models and upper-cycle push need acceptance.
+
+Initial listeners on a development PC on a different subnet received nothing, despite successful
+subscription registration and a local TLS handshake. Registration alone does **not** prove that
+the appliance can reach the callback address. The working FlexDry sends partial
+`Notification.Events[].Operation` deltas, including percentage-only updates, approximately every
+30 seconds during the observed cycle; the listener treats them as hints, not full Device objects.
 
 To help test, enable local change notifications in Configure. The appliance must reach HA on
 the chosen **TCP port (default 8890)**. The listener binds only the local interface used to reach
@@ -225,7 +237,8 @@ is meaningful — a second POST while one is pending returns `403` and tells you
 - **Read-only by default.** Only explicit opt-in adds guarded Start/resume and Pause controls.
   Capability lists do not prove support for arbitrary writes; upper controls need physical tests.
 - **Polling remains the supported default.** Experimental push-assisted refreshes retain a
-  health poll and need physical callback-delivery validation. They do not send phone notifications.
+  health poll. Lower FlexDry callback delivery was tested on one appliance; other models and
+  upper-cycle events need hardware validation. These events do not send phone notifications.
 - **One session at a time** on some firmware — if the SmartThings app is actively talking to the
   appliance, local requests may be refused.
 - Losing the token requires **physical access** to re-pair. That is by design.

@@ -88,8 +88,9 @@ Wait for CI to go green before pushing anything further. Do not stack commits on
 Read-only **by default**. Experimental controls and push are explicit options. Never send a
 physical test command without an attended operator's approval. Preserve per-compartment Smart
 Control/Child Lock/identity checks, readback verification and the no-write-retry rule. Never
-delete a subscription not owned by this config entry. Push delivery and upper-compartment
-controls still require hardware validation; report those limits honestly.
+delete a subscription not owned by this config entry. Lower FlexDry HTTPS push delivery was
+verified using the actual API/listener on HA's appliance-facing interface. Upper-compartment
+controls/events and other models still require hardware validation; report those limits honestly.
 
 ---
 *Last garbage-collected: 2026-07-30*

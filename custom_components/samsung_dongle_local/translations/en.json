@@ -30,7 +30,7 @@
     "step": {
       "init": {
         "title": "Optional experimental features",
-        "description": "Controls can physically start an appliance. Smart Control must also be enabled on that compartment; existing cycle/temperature settings are used.\n\nLocal push is experimental: permit the appliance to reach this HA host on the callback TCP port. Do not expose this port to the internet. Use a different port for each dongle. Normal polling continues until a callback arrives, then a five-minute health poll remains. Delivery has not yet been verified on physical hardware.",
+        "description": "Controls can physically start an appliance. Smart Control must also be enabled on that compartment; existing cycle/temperature settings are used.\n\nLocal push is experimental: permit the appliance to reach this HA host on the callback TCP port. Do not expose this port to the internet. Use a different port for each dongle. Normal polling continues until a callback arrives, then a five-minute health poll remains. Lower FlexDry events were verified on one appliance; other models and upper-cycle events need hardware testing.",
         "data": {
           "enable_controls": "Enable experimental Start/resume and Pause buttons",
           "enable_push": "Enable experimental local change notifications",
