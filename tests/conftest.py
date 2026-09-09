@@ -58,5 +58,30 @@ def mock_client():
             "custom_components.samsung_dongle_local.api.DongleClient.async_get_information",
             new=AsyncMock(return_value=SAMPLE_INFORMATION),
         ) as get_info,
+        patch(
+            "custom_components.samsung_dongle_local.api.DongleClient.async_get_devices",
+            new_callable=AsyncMock,
+        ) as get_devices,
+        patch(
+            "custom_components.samsung_dongle_local.api.DongleClient.async_get_configuration",
+            new=AsyncMock(return_value={"remoteControlEnabled": True}),
+        ) as get_configuration,
+        patch(
+            "custom_components.samsung_dongle_local.api.DongleClient.async_set_operation_state",
+            new_callable=AsyncMock,
+        ) as set_operation,
     ):
-        yield MagicMock(probe=probe, get_device=get_device, get_information=get_info)
+
+        async def devices():
+            device = await get_device()
+            return {str(device.get("id", "0")): device}
+
+        get_devices.side_effect = devices
+        yield MagicMock(
+            probe=probe,
+            get_device=get_device,
+            get_information=get_info,
+            get_devices=get_devices,
+            get_configuration=get_configuration,
+            set_operation=set_operation,
+        )

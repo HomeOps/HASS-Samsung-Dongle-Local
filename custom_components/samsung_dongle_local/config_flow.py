@@ -13,9 +13,14 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_HOST
+from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .api import (
@@ -27,7 +32,16 @@ from .api import (
     async_pair,
     local_ip_towards,
 )
-from .const import CONF_CERT_PEM, CONF_KEY_PEM, CONF_TOKEN, DOMAIN
+from .const import (
+    CONF_CERT_PEM,
+    CONF_ENABLE_CONTROLS,
+    CONF_ENABLE_PUSH,
+    CONF_KEY_PEM,
+    CONF_PUSH_PORT,
+    CONF_TOKEN,
+    DEFAULT_PUSH_PORT,
+    DOMAIN,
+)
 from .ssl_util import InvalidCertificate, build_contexts
 
 _LOGGER = logging.getLogger(__name__)
@@ -41,6 +55,11 @@ class SamsungDongleConfigFlow(ConfigFlow, domain=DOMAIN):
     """Add one appliance."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return SamsungDongleOptionsFlow()
 
     def __init__(self) -> None:
         self._host: str | None = None
@@ -98,7 +117,10 @@ class SamsungDongleConfigFlow(ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_HOST, default=user_input.get(CONF_HOST, "") if user_input else ""): str,
+                vol.Required(
+                    CONF_HOST,
+                    default=user_input.get(CONF_HOST, "") if user_input else "",
+                ): str,
                 vol.Required(CONF_CERT_PEM, default=cert_default): _MULTILINE,
                 vol.Required(CONF_KEY_PEM, default=key_default): _MULTILINE,
                 vol.Optional(CONF_TOKEN, default=""): str,
@@ -172,4 +194,37 @@ class SamsungDongleConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_KEY_PEM: self._key_pem,
                 CONF_TOKEN: token,
             },
+        )
+
+
+class SamsungDongleOptionsFlow(OptionsFlow):
+    """Controls are a deliberate opt-in; upgrades remain read-only."""
+
+    async def async_step_init(self, user_input=None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                data={**self.config_entry.options, **user_input}
+            )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_ENABLE_CONTROLS,
+                        default=self.config_entry.options.get(
+                            CONF_ENABLE_CONTROLS, False
+                        ),
+                    ): bool,
+                    vol.Required(
+                        CONF_ENABLE_PUSH,
+                        default=self.config_entry.options.get(CONF_ENABLE_PUSH, False),
+                    ): bool,
+                    vol.Required(
+                        CONF_PUSH_PORT,
+                        default=self.config_entry.options.get(
+                            CONF_PUSH_PORT, DEFAULT_PUSH_PORT
+                        ),
+                    ): vol.All(vol.Coerce(int), vol.Range(min=1024, max=65535)),
+                }
+            ),
         )

@@ -10,6 +10,10 @@ CONF_CERT_PEM = "cert_pem"
 CONF_KEY_PEM = "key_pem"
 CONF_TOKEN = "token"
 CONF_DEVICE_INDEX = "device_index"
+CONF_ENABLE_CONTROLS = "enable_controls"
+CONF_ENABLE_PUSH = "enable_push"
+CONF_PUSH_PORT = "push_port"
+DEFAULT_PUSH_PORT = 8890
 
 DEFAULT_SCAN_INTERVAL = timedelta(seconds=30)
 

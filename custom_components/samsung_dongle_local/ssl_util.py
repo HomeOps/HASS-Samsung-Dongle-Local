@@ -47,7 +47,9 @@ def _pem_files(cert_pem: str, key_pem: str | None):
                 os.unlink(path)
 
 
-def build_contexts(cert_pem: str, key_pem: str | None) -> tuple[ssl.SSLContext, ssl.SSLContext]:
+def build_contexts(
+    cert_pem: str, key_pem: str | None
+) -> tuple[ssl.SSLContext, ssl.SSLContext]:
     """Return ``(client_context, server_context)``.
 
     The server context is only needed during pairing -- the appliance connects

@@ -35,7 +35,9 @@ class DongleSensorDescription(SensorEntityDescription):
     # supportedProgress. Present => the sensor becomes a proper enum, which
     # gives HA long-term statistics (time-in-state) and translatable state
     # names. Absent => it stays a plain string sensor.
-    options_fn: Callable[[dict[str, Any], dict[str, Any]], list[str] | None] | None = None
+    options_fn: Callable[[dict[str, Any], dict[str, Any]], list[str] | None] | None = (
+        None
+    )
 
 
 def slugify_state(value: str) -> str:
@@ -147,14 +149,13 @@ async def async_setup_entry(
 ) -> None:
     """Create sensors the appliance actually reports."""
     coordinator: DongleCoordinator = hass.data[DOMAIN][entry.entry_id]
-    device = coordinator.data or {}
-    operation = device.get("Operation", {}) or {}
-    appliance = device.get("Washer", {}) or {}
-
     async_add_entities(
-        DongleSensor(coordinator, description)
+        DongleSensor(coordinator, description, index)
+        for index, device in (coordinator.data or {}).items()
         for description in SENSORS
-        if description.exists_fn(operation, appliance)
+        if description.exists_fn(
+            device.get("Operation", {}) or {}, device.get("Washer", {}) or {}
+        )
     )
 
 
@@ -164,10 +165,18 @@ class DongleSensor(DongleEntity, SensorEntity):
     entity_description: DongleSensorDescription
 
     def __init__(
-        self, coordinator: DongleCoordinator, description: DongleSensorDescription
+        self,
+        coordinator: DongleCoordinator,
+        description: DongleSensorDescription,
+        index: str = "0",
     ) -> None:
-        super().__init__(coordinator, description.key)
+        super().__init__(coordinator, description.key, index)
         self.entity_description = description
+        if (
+            description.key == "water_temperature"
+            and self._device.get("type") == "Dryer"
+        ):
+            self._attr_translation_key = "drying_temperature"
 
     @property
     def native_value(self) -> Any:
@@ -190,7 +199,9 @@ class DongleSensor(DongleEntity, SensorEntity):
         """
         if self.entity_description.options_fn is None:
             return None
-        advertised = self.entity_description.options_fn(self._operation, self._appliance)
+        advertised = self.entity_description.options_fn(
+            self._operation, self._appliance
+        )
         if not advertised:
             return None
         options = [slugify_state(option) for option in advertised]

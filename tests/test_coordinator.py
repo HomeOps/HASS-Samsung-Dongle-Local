@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -37,10 +36,10 @@ async def test_update_returns_device(
     coordinator = _coordinator(hass, mock_ssl_contexts[0])
     data = await coordinator._async_update_data()
 
-    assert data == SAMPLE_WASHER
-    assert data["Operation"]["state"] == "Ready"
+    assert data == {"0": SAMPLE_WASHER}
+    assert data["0"]["Operation"]["state"] == "Ready"
     # /information is fetched once and cached for the device registry.
-    assert coordinator.information["modelID"].startswith("DONGLE_WF7500")
+    assert coordinator.information["0"]["modelID"].startswith("DONGLE_WF7500")
 
 
 async def test_auth_error_triggers_reauth(
@@ -79,5 +78,5 @@ async def test_information_failure_is_non_fatal(
 
     data = await coordinator._async_update_data()
 
-    assert data == SAMPLE_WASHER
+    assert data == {"0": SAMPLE_WASHER}
     assert coordinator.information == {}

@@ -66,7 +66,9 @@ class DonglePairingError(DongleError):
     """Pairing did not complete."""
 
 
-def build_client_ssl_context(certfile: str, keyfile: str | None = None) -> ssl.SSLContext:
+def build_client_ssl_context(
+    certfile: str, keyfile: str | None = None
+) -> ssl.SSLContext:
     """Build the client context. Blocking -- call from an executor."""
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
@@ -81,7 +83,9 @@ def build_client_ssl_context(certfile: str, keyfile: str | None = None) -> ssl.S
     return ctx
 
 
-def build_server_ssl_context(certfile: str, keyfile: str | None = None) -> ssl.SSLContext:
+def build_server_ssl_context(
+    certfile: str, keyfile: str | None = None
+) -> ssl.SSLContext:
     """Context for the pairing callback listener. Blocking -- use an executor.
 
     The appliance connects back over TLS, so the listener needs a server
@@ -150,12 +154,21 @@ class DongleClient:
         self._port = port
         self._ssl = ssl_context
         self._token = token
+        self._request_lock = asyncio.Lock()
+        self._device_list_supported = True
 
     @property
     def host(self) -> str:
         return self._host
 
     async def _request(
+        self, method: str, path: str, **kwargs: Any
+    ) -> tuple[int, dict[str, str], str]:
+        # A poll must not race another TLS session or an explicit control.
+        async with self._request_lock:
+            return await self._request_unlocked(method, path, **kwargs)
+
+    async def _request_unlocked(
         self,
         method: str,
         path: str,
@@ -165,6 +178,7 @@ class DongleClient:
         body: str | None = None,
         timeout: float = 15.0,
     ) -> tuple[int, dict[str, str], str]:
+        encoded_body = body.encode("utf-8") if body else b""
         req = f"{method} {path} HTTP/1.1\r\n"
         # For pairing this is deliberately *not* the appliance -- it tells the
         # appliance where to deliver the token.
@@ -172,7 +186,7 @@ class DongleClient:
         req += "Content-Type: application/json\r\n"
         if with_auth and self._token:
             req += f"Authorization: Bearer {self._token}\r\n"
-        req += f"Content-Length: {len(body) if body else 0}\r\n"
+        req += f"Content-Length: {len(encoded_body)}\r\n"
         req += "Connection: close\r\n\r\n"
 
         try:
@@ -182,8 +196,8 @@ class DongleClient:
                 )
                 try:
                     writer.write(req.encode())
-                    if body:
-                        writer.write(body.encode())
+                    if encoded_body:
+                        writer.write(encoded_body)
                     await writer.drain()
                     raw = await reader.read()
                 finally:
@@ -206,18 +220,124 @@ class DongleClient:
         if status != 200:
             raise DongleError(f"GET /devices/{index} returned {status}")
         try:
-            return json.loads(body)["Device"]
-        except (ValueError, KeyError) as err:
-            raise DongleError(f"unparseable device payload: {body[:200]!r}") from err
+            device = json.loads(body)["Device"]
+            if not isinstance(device, dict):
+                raise TypeError("Device is not an object")
+            return device
+        except (ValueError, KeyError, TypeError) as err:
+            raise DongleError("unparseable device payload") from err
+
+    async def async_get_devices(self) -> dict[str, dict[str, Any]]:
+        """Read all compartments in one request; never assume response order."""
+        if not self._device_list_supported:
+            return {"0": await self.async_get_device()}
+        status, _, body = await self._request("GET", "/devices")
+        if status in (404, 405):
+            self._device_list_supported = False
+            return {"0": await self.async_get_device()}
+        if status != 200:
+            raise DongleError(f"GET /devices returned {status}")
+        try:
+            devices = json.loads(body)["Devices"]
+            if not isinstance(devices, list) or not devices:
+                raise ValueError("Devices is not a nonempty list")
+            result: dict[str, dict[str, Any]] = {}
+            uuids: set[str] = set()
+            for device in devices:
+                if not isinstance(device, dict):
+                    raise TypeError("invalid device")
+                index = str(device.get("id", ""))
+                if not re.fullmatch(r"0|[1-9][0-9]*", index) or index in result:
+                    raise ValueError("invalid or duplicate device id")
+                uuid = device.get("uuid")
+                if uuid is not None:
+                    if not isinstance(uuid, str) or not uuid or uuid in uuids:
+                        raise ValueError("invalid or duplicate device UUID")
+                    uuids.add(uuid)
+                result[index] = device
+            return result
+        except (ValueError, KeyError, TypeError) as err:
+            raise DongleError("unparseable device list") from err
+
+    async def async_get_configuration(self, index: int = 0) -> dict[str, Any]:
+        status, _, body = await self._request("GET", f"/devices/{index}/configuration")
+        if status != 200:
+            raise DongleError(f"configuration returned {status}")
+        try:
+            result = json.loads(body)["Configuration"]
+            if not isinstance(result, dict):
+                raise TypeError("Configuration is not an object")
+            return result
+        except (ValueError, KeyError, TypeError) as err:
+            raise DongleError("unparseable configuration") from err
+
+    async def async_set_operation_state(self, index: int, state: str) -> None:
+        """Write Run/Pause exactly once. Caller must check fresh consent/state.
+
+        No generic writer, cancel, power or programme control is exposed. A 204
+        is acceptance, not proof of a successful transition.
+        """
+        if type(index) is not int or index < 0 or state not in {"Run", "Pause"}:
+            raise DongleError("unsupported operation")
+        status, _, _ = await self._request(
+            "PUT",
+            f"/devices/{index}/operation",
+            body=json.dumps({"Operation": {"state": state}}),
+        )
+        if status not in (200, 204):
+            raise DongleError(f"operation write returned {status}; check the appliance")
 
     async def async_get_information(self, index: int = 0) -> dict[str, Any]:
         status, _, body = await self._request("GET", f"/devices/{index}/information")
         if status != 200:
             raise DongleError(f"information returned {status}")
         try:
-            return json.loads(body)["Information"]
-        except (ValueError, KeyError) as err:
-            raise DongleError(f"unparseable information payload: {body[:200]!r}") from err
+            result = json.loads(body)["Information"]
+            if not isinstance(result, dict):
+                raise TypeError("Information is not an object")
+            return result
+        except (ValueError, KeyError, TypeError) as err:
+            raise DongleError("unparseable information payload") from err
+
+    async def async_get_subscriptions(self) -> list[dict[str, Any]]:
+        status, _, body = await self._request("GET", "/subscriptions")
+        if status != 200:
+            raise DongleError(f"subscriptions returned {status}")
+        try:
+            result = json.loads(body)["Subscriptions"]
+            if not isinstance(result, list) or not all(
+                isinstance(s, dict) for s in result
+            ):
+                raise ValueError("invalid subscriptions")
+            return result
+        except (ValueError, KeyError, TypeError) as err:
+            raise DongleError("unparseable subscriptions") from err
+
+    async def async_subscribe(self, owner: str, callback_uri: str) -> None:
+        status, _, _ = await self._request(
+            "POST",
+            "/subscriptions",
+            body=json.dumps(
+                {
+                    "Subscription": {
+                        "uuid": owner,
+                        "notificationURI": callback_uri,
+                        "resourceURIs": ["/devices"],
+                    }
+                }
+            ),
+        )
+        if status not in (200, 201, 204):
+            raise DongleError(f"subscription registration returned {status}")
+
+    async def async_unsubscribe(self, subscription_id: str) -> None:
+        if not re.fullmatch(r"0|[1-9][0-9]*", subscription_id):
+            raise DongleError("invalid subscription id")
+        status, _, _ = await self._request(
+            "DELETE", f"/subscriptions/{subscription_id}"
+        )
+        if status not in (200, 204, 404):
+            raise DongleError(f"subscription removal returned {status}")
 
     async def async_probe(self) -> bool:
         """True if this host speaks the dongle API at all.
@@ -271,7 +391,9 @@ async def async_pair(
     loop = asyncio.get_running_loop()
     token_future: asyncio.Future[str] = loop.create_future()
 
-    async def _handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    async def _handle(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
         # Read raw bytes. Do NOT hand this to an HTTP parser: the callback
         # carries the same malformed "X-API-Version :" header, and a strict
         # parser drops the body containing the token.
@@ -284,7 +406,9 @@ async def async_pair(
         if match and not token_future.done():
             token_future.set_result(match.group(1))
         with contextlib.suppress(Exception):
-            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            writer.write(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            )
             await writer.drain()
         with contextlib.suppress(Exception):
             writer.close()

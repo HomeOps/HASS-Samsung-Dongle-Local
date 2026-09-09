@@ -11,8 +11,8 @@ import pytest
 
 from custom_components.samsung_dongle_local.api import (
     _TOKEN_RE,
-    _parse_http,
     DongleError,
+    _parse_http,
 )
 from custom_components.samsung_dongle_local.entity import parse_hhmmss
 

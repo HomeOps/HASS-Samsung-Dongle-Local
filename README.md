@@ -45,6 +45,7 @@ Confirmed working:
 |---|---|---|
 | Washer | `WF50K7500AV` (`DONGLE_WF7500`) | state, progress, remaining time, soil level, spin level, water temperature, child lock |
 | Dryer | `DV50K7500E` (`DONGLE_DV50K7500Ex`) | state, progress, remaining time, dry level, dry time, wrinkle prevent, child lock |
+| FlexDry | `DVE60M9900/A3` | main and upper resource telemetry read on hardware; opt-in controls/push described below |
 
 The payload schema is shared across appliance types, and entities are created from the fields your
 appliance actually reports — so ovens, fridges and air conditioners on the same firmware family
@@ -123,9 +124,17 @@ Paste the result into the **Device token** field and the config flow skips pairi
 Created only when the appliance reports the underlying field.
 
 **Sensors** — state, progress, progress percentage, remaining time, dry level, dry time,
-soil level, spin level, water temperature
+soil level, spin level, water temperature (or **drying temperature** on a dryer)
 
-**Binary sensors** — running, power, child lock, wrinkle prevent
+**Binary sensors** — running, power, child lock, wrinkle prevent, remote control enabled,
+appliance alarm (raw alarms in attributes; unknown is not treated as clear)
+
+All resources advertised by `/devices` receive separate HA devices, identified by their UUID,
+not list order. This exposes both FlexDry compartments through one entry and one state fetch.
+The original main-device IDs and history are preserved. Additional resources have a `(unit N)`
+suffix; on the tested FlexDry, unit 1 is the upper dryer. Rename that HA device if desired.
+Reload the integration if a previously absent resource or new capability becomes advertised.
+Devices without the list endpoint fall back to `/devices/0` on HTTP 404/405 only.
 
 `Running` is derived from `state` *and* `progress` together, because neither is reliable alone:
 `progress` reads `None` both while idle and briefly at cycle start, and `state` reads `Ready` on an
@@ -133,6 +142,51 @@ idle machine that merely has a cycle selected.
 
 `Remaining time` while idle is the **estimate for the selected cycle**, not a countdown. It only
 counts down once a cycle is running.
+
+### Optional controls (experimental)
+
+Integration **Configure** offers an explicit opt-in to **Start/resume** and **Pause** buttons
+for each washer/dryer compartment. Upgrades remain read-only by default. These buttons operate
+the currently selected cycle; no programme, temperature, power or cancel command is exposed.
+
+Before every command the integration re-reads the compartment identity, power, Child Lock,
+current operation and its own `remoteControlEnabled` flag. Enable Smart Control physically on
+the intended compartment. Starting also requires an explicitly empty alarm list. A successful
+HTTP acknowledgement is not considered success until the requested state is read back. Writes
+are never retried automatically. If confirmation fails, inspect the appliance before retrying.
+
+Lower FlexDry Pause was tested with an attended no-heat cycle: the API reported Pause after two
+seconds and the operator confirmed the drum stopped. A subsequent one-shot resume reported Run
+after two seconds, followed by Pause readback after one second; no settings were changed.
+Upper-compartment actuation still requires hardware acceptance. State guards and routing have
+synthetic regression tests. Do not rely on this integration for unattended appliance safety.
+
+### Optional local change notifications (experimental)
+
+Some firmware **does have `/subscriptions`**. On a FlexDry, authenticated subscription listing,
+creation (201), readback and deletion (204) were confirmed without changing Samsung's existing
+cloud subscriptions. However, no callback was received during the initial local tests, including
+a Pause transition. This is **not yet a hardware-verified replacement for polling**.
+
+To help test, enable local change notifications in Configure. The appliance must reach HA on
+the chosen **TCP port (default 8890)**. The listener binds only the local interface used to reach
+the appliance, uses the existing certificate, and advertises `/notifications` (firmware normalizes
+other callback paths). Allocate a different callback port per dongle. Do not forward it from
+the internet; legacy TLS/public certificates are not appropriate for a public listener.
+
+Only bounded, valid JSON POSTs from the appliance's resolved IP are accepted. Callback data is
+never applied as state: bursts request a fresh authenticated read. Until the first accepted
+callback, normal 30-second polling remains. After that, callbacks drive refreshes with a
+**five-minute health/reconciliation poll** retained for missed events, availability and appliance
+reboots. Subscription failure restores normal polling. Thus this is **push-assisted**, not
+zero-polling. If events are lost silently, updates may lag until the health poll; disable this
+option to restore the regular interval. Diagnostics show the mode and accepted-callback count.
+
+One stable owner UUID identifies only this entry's subscription. Reloads reuse/reconcile it;
+unload/HA shutdown removes only owned entries. If the appliance is unreachable during cleanup,
+an owned stale subscription can remain until push is enabled again. Samsung/other clients'
+subscriptions are never removed. No token, certificate, address or UUID is included in the new
+allowlisted diagnostics.
 
 ## How the protocol works
 
@@ -168,9 +222,10 @@ is meaningful — a second POST while one is pending returns `403` and tells you
 
 ## Limitations
 
-- **Read-only.** The API exposes `supported*` value lists implying writes are possible, but no
-  control has been implemented or tested. Actuating a real appliance deserves deliberate work.
-- **No push.** The appliance offers no subscription mechanism, so this polls every 30 seconds.
+- **Read-only by default.** Only explicit opt-in adds guarded Start/resume and Pause controls.
+  Capability lists do not prove support for arbitrary writes; upper controls need physical tests.
+- **Polling remains the supported default.** Experimental push-assisted refreshes retain a
+  health poll and need physical callback-delivery validation. They do not send phone notifications.
 - **One session at a time** on some firmware — if the SmartThings app is actively talking to the
   appliance, local requests may be refused.
 - Losing the token requires **physical access** to re-pair. That is by design.

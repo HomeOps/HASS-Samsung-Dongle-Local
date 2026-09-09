@@ -26,7 +26,24 @@
       "already_configured": "This appliance is already set up."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optional experimental features",
+        "description": "Controls can physically start an appliance. Smart Control must also be enabled on that compartment; existing cycle/temperature settings are used.\n\nLocal push is experimental: permit the appliance to reach this HA host on the callback TCP port. Do not expose this port to the internet. Use a different port for each dongle. Normal polling continues until a callback arrives, then a five-minute health poll remains. Delivery has not yet been verified on physical hardware.",
+        "data": {
+          "enable_controls": "Enable experimental Start/resume and Pause buttons",
+          "enable_push": "Enable experimental local change notifications",
+          "push_port": "Local HTTPS callback port"
+        }
+      }
+    }
+  },
   "entity": {
+    "button": {
+      "start_resume": { "name": "Start/resume" },
+      "pause": { "name": "Pause" }
+    },
     "sensor": {
       "state": { "name": "State" },
       "progress": {
@@ -78,6 +95,17 @@
           "extra_high": "Extra high"
         }
       },
+      "drying_temperature": {
+        "name": "Drying temperature",
+        "state": {
+          "none": "Not set",
+          "extra_low": "Extra low",
+          "low": "Low",
+          "medium_low": "Medium low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      },
       "water_temperature": {
         "name": "Water temperature",
         "state": {
@@ -94,6 +122,8 @@
       }
     },
     "binary_sensor": {
+      "remote_control": { "name": "Remote control enabled" },
+      "alarm": { "name": "Appliance alarm" },
       "running": { "name": "Running" },
       "power": { "name": "Power" },
       "child_lock": { "name": "Child lock" },

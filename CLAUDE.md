@@ -9,9 +9,11 @@ explicitly excludes, since that project targets newer CoAP-DTLS units on UDP 491
 - `custom_components/samsung_dongle_local/` — the integration (domain `samsung_dongle_local`).
   - `api.py` — hand-rolled async client + the pairing handshake.
   - `ssl_util.py` — PEM text → `SSLContext` via short-lived temp files.
-  - `coordinator.py` — `DataUpdateCoordinator`, polls `/devices/0` every 30 s.
+  - `coordinator.py` — serialized all-compartment `DataUpdateCoordinator`; 30 s default polling.
+  - `push.py` — opt-in subscription/listener; callbacks request authenticated reads.
   - `config_flow.py` — host + CA material; performs pairing in-flow.
-  - `sensor.py` / `binary_sensor.py` — declarative descriptions; one device per appliance.
+  - `sensor.py` / `binary_sensor.py` — declarative descriptions; one device per UUID/resource.
+  - `button.py` — explicitly opted-in, freshly guarded Run/Pause commands only.
   - `entity.py` — shared `DeviceInfo` base and `HH:MM:SS` parsing.
 - **No external Python `requirements`** — stdlib `asyncio` + `ssl` only.
 
@@ -83,9 +85,11 @@ Wait for CI to go green before pushing anything further. Do not stack commits on
   but deliberately **not vendored**, so no test may require real certificate material.
 
 ## Scope
-Currently **read-only**. The payloads carry `supported*` value lists implying writes work, but
-no control has been implemented or tested — actuating a real appliance deserves deliberate work
-and its own tests.
+Read-only **by default**. Experimental controls and push are explicit options. Never send a
+physical test command without an attended operator's approval. Preserve per-compartment Smart
+Control/Child Lock/identity checks, readback verification and the no-write-retry rule. Never
+delete a subscription not owned by this config entry. Push delivery and upper-compartment
+controls still require hardware validation; report those limits honestly.
 
 ---
 *Last garbage-collected: 2026-07-30*

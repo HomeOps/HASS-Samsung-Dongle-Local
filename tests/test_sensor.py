@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.samsung_dongle_local.const import (
@@ -30,11 +31,12 @@ from .const import (
 
 
 async def _setup(
-    hass: HomeAssistant, host: str, uuid: str, token: str
+    hass: HomeAssistant, host: str, uuid: str, token: str, options=None
 ) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=uuid,
+        options=options or {},
         data={
             CONF_HOST: host,
             CONF_CERT_PEM: CERT_PEM,
@@ -67,8 +69,13 @@ async def test_washer_entities(hass: HomeAssistant, mock_client) -> None:
     assert hass.states.get(remaining).state == "46"
 
     # Dryer-only fields must not be invented for a washer.
-    assert ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_dry_level") is None
-    assert ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_dry_time") is None
+    assert (
+        ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_dry_level")
+        is None
+    )
+    assert (
+        ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_dry_time") is None
+    )
 
 
 async def test_dryer_entities(hass: HomeAssistant, mock_client) -> None:
@@ -90,7 +97,10 @@ async def test_dryer_entities(hass: HomeAssistant, mock_client) -> None:
     )
     assert hass.states.get(wrinkle).state == "off"
 
-    assert ent_reg.async_get_entity_id("sensor", DOMAIN, f"{DRYER_UUID}_soil_level") is None
+    assert (
+        ent_reg.async_get_entity_id("sensor", DOMAIN, f"{DRYER_UUID}_soil_level")
+        is None
+    )
 
 
 async def test_running_derived_from_state_and_progress(
@@ -104,7 +114,9 @@ async def test_running_derived_from_state_and_progress(
     """
     await _setup(hass, WASHER_HOST, WASHER_UUID, WASHER_TOKEN)
     ent_reg = er.async_get(hass)
-    running = ent_reg.async_get_entity_id("binary_sensor", DOMAIN, f"{WASHER_UUID}_running")
+    running = ent_reg.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{WASHER_UUID}_running"
+    )
     assert hass.states.get(running).state == "off"
 
     mock_client.get_device.return_value = SAMPLE_WASHER_RUNNING
@@ -112,7 +124,9 @@ async def test_running_derived_from_state_and_progress(
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    running = ent_reg.async_get_entity_id("binary_sensor", DOMAIN, f"{WASHER_UUID}_running")
+    running = ent_reg.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{WASHER_UUID}_running"
+    )
     assert hass.states.get(running).state == "on"
 
 
@@ -127,7 +141,9 @@ async def test_enum_options_come_from_the_appliance(
     await _setup(hass, WASHER_HOST, WASHER_UUID, WASHER_TOKEN)
     ent_reg = er.async_get(hass)
 
-    progress_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{WASHER_UUID}_progress")
+    progress_id = ent_reg.async_get_entity_id(
+        "sensor", DOMAIN, f"{WASHER_UUID}_progress"
+    )
     progress = hass.states.get(progress_id)
     assert progress.attributes["device_class"] == "enum"
     # Slugified: hassfest rejects translation keys that are not [a-z0-9-_]+,
@@ -189,7 +205,9 @@ async def test_child_lock_reported(hass: HomeAssistant, mock_client) -> None:
     """
     await _setup(hass, WASHER_HOST, WASHER_UUID, WASHER_TOKEN)
     ent_reg = er.async_get(hass)
-    lock = ent_reg.async_get_entity_id("binary_sensor", DOMAIN, f"{WASHER_UUID}_child_lock")
+    lock = ent_reg.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{WASHER_UUID}_child_lock"
+    )
     assert hass.states.get(lock).state == "off"
 
 

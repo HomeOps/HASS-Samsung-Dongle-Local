@@ -36,6 +36,9 @@ MODULES = [
     "entity",
     "sensor",
     "binary_sensor",
+    "button",
+    "diagnostics",
+    "push",
 ]
 for name in MODULES:
     importlib.import_module(f"custom_components.samsung_dongle_local.{name}")

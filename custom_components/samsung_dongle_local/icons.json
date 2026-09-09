@@ -1,5 +1,9 @@
 {
   "entity": {
+    "button": {
+      "start_resume": { "default": "mdi:play" },
+      "pause": { "default": "mdi:pause" }
+    },
     "sensor": {
       "state": {
         "default": "mdi:state-machine"
@@ -25,11 +29,13 @@
       "spin_level": {
         "default": "mdi:rotate-3d-variant"
       },
+      "drying_temperature": { "default": "mdi:thermometer" },
       "water_temperature": {
         "default": "mdi:thermometer-water"
       }
     },
     "binary_sensor": {
+      "remote_control": { "default": "mdi:remote" },
       "running": {
         "default": "mdi:washing-machine",
         "state": {
