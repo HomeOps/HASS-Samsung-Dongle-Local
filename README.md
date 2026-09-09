@@ -45,7 +45,7 @@ Confirmed working:
 |---|---|---|
 | Washer | `WF50K7500AV` (`DONGLE_WF7500`) | state, progress, remaining time, soil level, spin level, water temperature, child lock |
 | Dryer | `DV50K7500E` (`DONGLE_DV50K7500Ex`) | state, progress, remaining time, dry level, dry time, wrinkle prevent, child lock |
-| FlexDry | `DVE60M9900/A3` | lower and upper devices in HA; lower push-driven Cooling → Finish verified, upper running Drying/progress updates verified; see acceptance limits below |
+| FlexDry | `DVE60M9900/A3` | lower and upper devices in HA; push-assisted lower Cooling → Finish and upper Drying → Cooling → Finish verified; see acceptance limits below |
 
 ### FlexDry hardware acceptance
 
@@ -57,16 +57,23 @@ with every FlexDry variant or firmware. No other new models have been verified.
 |---|---|
 | Discovery / identities | One entry creates two devices: resource 0 is lower, resource 1 upper, even though the API lists upper first. Existing main entity IDs/history survive the upgrade. |
 | Lower status and local push | Installed integration received changing percent/minutes approximately every 30 seconds, then genuine `Run` / `Finish`, 100%, zero minutes during an operator-started cycle. |
-| Upper status and local push | Installed integration reports `Run` / `Drying`, changing percent/minutes and upper-specific Smart Control while lower is `Ready` / powered off. Upper completion is still being tested. |
+| Upper status and local push | Installed integration captured `Drying` → `Cooling` → `Finish`, 100%, zero minutes, with changing percent/minutes about every 30 seconds. Accepted callbacks continued during the cycle; lower remained `Ready` / powered off. The operator confirmed completion. |
 | Power-on recovery | After a post-cycle unavailable period, powering on for the upper cycle restored live readings/callbacks without re-pairing, an integration reload, or an HA restart. |
 | Lower Start/resume / Pause | One-shot commands and readback passed an attended no-heat test; the operator physically confirmed the first Pause. Production trial controls remain disabled. |
 | Upper Pause / resume | Tested through the installed HA button entities with an attended operator: Pause readback in ~2.6 s, Resume in ~2.4 s; the operator physically confirmed both. The selected running cycle continued unchanged. Cold-start from Ready is not hardware-verified. |
 
 The installed trial preserves the original eleven entities and adds upper status,
 remote-control and alarm entities (22 total on this appliance). Other appliances may
-expose different fields. Lower heated Drying-stage operation, upper completion,
+expose different fields. Lower heated Drying-stage operation,
 upper cold-start from Ready and other models still need acceptance; do not infer
 them from successful idle discovery or a pause/resume test.
+
+Upper `Finish` was visible for about 20 seconds before the appliance returned to
+`Ready`, reset its selected-cycle estimate to 50 minutes/1%, and reported power off;
+it became unavailable about 10 seconds later. A retained `Drying` progress label
+with `Ready` / power off is **not** a new running cycle. Capture the genuine finish
+transition rather than relying on a later snapshot or treating an idle estimate as
+remaining run time. Controls remained disabled after the attended pause/resume test.
 
 The payload schema is shared across appliance types, and entities are created from the fields your
 appliance actually reports — so ovens, fridges and air conditioners on the same firmware family
@@ -165,7 +172,7 @@ idle machine that merely has a cycle selected.
 counts down once a cycle is running.
 
 Remaining time is expressed in **minutes**; progress percentage is **percent**, not elapsed
-minutes. The tested lower dryer reports completion as `state=Run`, `progress=Finish`,
+minutes. Both tested FlexDry compartments report completion as `state=Run`, `progress=Finish`,
 100%, and zero minutes: `Run` alone does not mean the drum is still running. For a
 completion automation, track an actual cycle and a fresh change of Progress from
 Drying/Cooling to Finish. Neither zero estimated time, 100% alone, power-off, nor a
@@ -211,9 +218,11 @@ that completion; shutdown removed the owned subscription and preserved the exact
 That initial test ran in isolation. The same development integration was then installed into
 HA Core 2026.9.0 with push enabled and controls disabled. A second, operator-started lower cycle
 also passed: actual HA diagnostics showed changing readings and new callbacks through
-Cooling → Finish. Subsequent upper-cycle Drying/progress updates and automatic recovery after
-power-on have also been observed in the installed integration. Upper completion and other models
-still need acceptance; HA lifecycle behavior is additionally covered by the automated harness.
+Cooling → Finish. The upper subsequently passed Drying → Cooling → Finish/100%/zero as
+recorded in HA history, with about 30-second progress changes and continued accepted callbacks;
+the operator confirmed completion. Automatic recovery after power-on has also been observed.
+Other models still need acceptance; HA lifecycle behavior is additionally covered by the
+automated harness.
 
 Initial listeners on a development PC on a different subnet received nothing, despite successful
 subscription registration and a local TLS handshake. Registration alone does **not** prove that
@@ -279,8 +288,8 @@ is meaningful — a second POST while one is pending returns `403` and tells you
   Capability lists do not prove support for arbitrary writes. Upper Pause/resume passed an
   attended test; upper cold-start from Ready and controls on other models remain unverified.
 - **Polling remains the supported default.** Experimental push-assisted refreshes retain a
-  health poll. Lower completion and upper progress callbacks were tested on one FlexDry;
-  upper completion and other models need hardware validation. These events do not themselves
+  health poll. Lower and upper progress/completion were captured with push-assisted updates
+  on one FlexDry; other models still need hardware validation. These events do not themselves
   send phone notifications.
 - **Idle auto-power-off can make the appliance unavailable.** In testing a post-cycle read
   returned HTTP 403, and later power-on recovered without replacing the token. A 403 is not

@@ -92,7 +92,10 @@ delete a subscription not owned by this config entry. Lower FlexDry HTTPS push d
 verified using the actual API/listener on HA's appliance-facing interface and subsequently
 through an installed HA cycle. Upper running telemetry/push and attended HA-button Pause/resume
 are also hardware-verified, with physical confirmation of both control actions. Upper actual
-completion, a fresh start from Ready, lower heated Drying and other models still require
+Drying → Cooling → Finish/100%/zero completion was captured in HA history with push enabled
+and confirmed by the operator. Finish was brief before Ready/off reset the selected estimate;
+do not mistake retained progress labels or idle estimates for a new cycle. A fresh upper
+start from Ready, lower heated Drying and other models still require
 hardware acceptance; report those limits honestly. Resume from Pause is not proof of cold start.
 
 ---
