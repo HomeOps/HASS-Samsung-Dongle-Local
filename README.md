@@ -45,7 +45,27 @@ Confirmed working:
 |---|---|---|
 | Washer | `WF50K7500AV` (`DONGLE_WF7500`) | state, progress, remaining time, soil level, spin level, water temperature, child lock |
 | Dryer | `DV50K7500E` (`DONGLE_DV50K7500Ex`) | state, progress, remaining time, dry level, dry time, wrinkle prevent, child lock |
-| FlexDry | `DVE60M9900/A3` | main and upper resource telemetry read on hardware; opt-in controls/push described below |
+| FlexDry | `DVE60M9900/A3` | lower and upper devices in HA; lower push-driven Cooling → Finish verified, upper running Drying/progress updates verified; see acceptance limits below |
+
+### FlexDry hardware acceptance
+
+Tested on one `DVE60M9900/A3` with appliance firmware `02096A200307(F217)` and
+Home Assistant Core **2026.9.0**. These observations do not establish compatibility
+with every FlexDry variant or firmware. No other new models have been verified.
+
+| Capability | Hardware result |
+|---|---|
+| Discovery / identities | One entry creates two devices: resource 0 is lower, resource 1 upper, even though the API lists upper first. Existing main entity IDs/history survive the upgrade. |
+| Lower status and local push | Installed integration received changing percent/minutes approximately every 30 seconds, then genuine `Run` / `Finish`, 100%, zero minutes during an operator-started cycle. |
+| Upper status and local push | Installed integration reports `Run` / `Drying`, changing percent/minutes and upper-specific Smart Control while lower is `Ready` / powered off. Upper completion is still being tested. |
+| Power-on recovery | After a post-cycle unavailable period, powering on for the upper cycle restored live readings/callbacks without re-pairing, an integration reload, or an HA restart. |
+| Lower Start/resume / Pause | One-shot commands and readback passed an attended no-heat test; the operator physically confirmed the first Pause. Production trial controls remain disabled. |
+| Upper controls | Identity/permission routing has automated tests, but upper Start/Pause has **not** been physically tested. |
+
+The installed trial preserves the original eleven entities and adds upper status,
+remote-control and alarm entities (22 total on this appliance). Other appliances may
+expose different fields. Lower heated Drying-stage operation, upper completion and
+other models still need acceptance; do not infer them from successful idle discovery.
 
 The payload schema is shared across appliance types, and entities are created from the fields your
 appliance actually reports — so ovens, fridges and air conditioners on the same firmware family
@@ -143,6 +163,19 @@ idle machine that merely has a cycle selected.
 `Remaining time` while idle is the **estimate for the selected cycle**, not a countdown. It only
 counts down once a cycle is running.
 
+Remaining time is expressed in **minutes**; progress percentage is **percent**, not elapsed
+minutes. The tested lower dryer reports completion as `state=Run`, `progress=Finish`,
+100%, and zero minutes: `Run` alone does not mean the drum is still running. For a
+completion automation, track an actual cycle and a fresh change of Progress from
+Drying/Cooling to Finish. Neither zero estimated time, 100% alone, power-off, nor a
+restored/unavailable → Finish update proves a new completion. Selected idle values
+(including a nonzero percentage) must not start a progress notification.
+
+Home Assistant phone Live Activities/Live Updates can be built on these native entities.
+An informational lower-dryer automation has been tested with simulated previews on both
+Android and iPhone; it is a separate HA automation, **not** a notifier included in this
+integration. Appliance callbacks update HA; Companion App notifications are a second step.
+
 ### Optional controls (experimental)
 
 Integration **Configure** offers an explicit opt-in to **Start/resume** and **Pause** buttons
@@ -170,9 +203,12 @@ branch's `LocalPush` listener running on HA's appliance-facing network interface
 authenticated reads confirmed changing cycle progress and remaining time, then a genuine
 `Run`/`Finish`, 100%, zero-minute completion. Eleven accepted callbacks were observed through
 that completion; shutdown removed the owned subscription and preserved the exact original list.
-The isolated hardware
-test did not install the development integration into production HA; HA lifecycle behavior is
-covered separately by the automated harness. Other models and upper-cycle push need acceptance.
+That initial test ran in isolation. The same development integration was then installed into
+HA Core 2026.9.0 with push enabled and controls disabled. A second, operator-started lower cycle
+also passed: actual HA diagnostics showed changing readings and new callbacks through
+Cooling → Finish. Subsequent upper-cycle Drying/progress updates and automatic recovery after
+power-on have also been observed in the installed integration. Upper completion and other models
+still need acceptance; HA lifecycle behavior is additionally covered by the automated harness.
 
 Initial listeners on a development PC on a different subnet received nothing, despite successful
 subscription registration and a local TLS handshake. Registration alone does **not** prove that
@@ -237,8 +273,13 @@ is meaningful — a second POST while one is pending returns `403` and tells you
 - **Read-only by default.** Only explicit opt-in adds guarded Start/resume and Pause controls.
   Capability lists do not prove support for arbitrary writes; upper controls need physical tests.
 - **Polling remains the supported default.** Experimental push-assisted refreshes retain a
-  health poll. Lower FlexDry callback delivery was tested on one appliance; other models and
-  upper-cycle events need hardware validation. These events do not send phone notifications.
+  health poll. Lower completion and upper progress callbacks were tested on one FlexDry;
+  upper completion and other models need hardware validation. These events do not themselves
+  send phone notifications.
+- **Idle auto-power-off can make the appliance unavailable.** In testing a post-cycle read
+  returned HTTP 403, and later power-on recovered without replacing the token. A 403 is not
+  by itself proof of a lost token or of a particular cause; also check power/Smart Control and
+  competing sessions. HTTP 401 is handled separately as rejected authentication.
 - **One session at a time** on some firmware — if the SmartThings app is actively talking to the
   appliance, local requests may be refused.
 - Losing the token requires **physical access** to re-pair. That is by design.
