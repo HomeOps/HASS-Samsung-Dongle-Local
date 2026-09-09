@@ -60,12 +60,13 @@ with every FlexDry variant or firmware. No other new models have been verified.
 | Upper status and local push | Installed integration reports `Run` / `Drying`, changing percent/minutes and upper-specific Smart Control while lower is `Ready` / powered off. Upper completion is still being tested. |
 | Power-on recovery | After a post-cycle unavailable period, powering on for the upper cycle restored live readings/callbacks without re-pairing, an integration reload, or an HA restart. |
 | Lower Start/resume / Pause | One-shot commands and readback passed an attended no-heat test; the operator physically confirmed the first Pause. Production trial controls remain disabled. |
-| Upper controls | Identity/permission routing has automated tests, but upper Start/Pause has **not** been physically tested. |
+| Upper Pause / resume | Tested through the installed HA button entities with an attended operator: Pause readback in ~2.6 s, Resume in ~2.4 s; the operator physically confirmed both. The selected running cycle continued unchanged. Cold-start from Ready is not hardware-verified. |
 
 The installed trial preserves the original eleven entities and adds upper status,
 remote-control and alarm entities (22 total on this appliance). Other appliances may
-expose different fields. Lower heated Drying-stage operation, upper completion and
-other models still need acceptance; do not infer them from successful idle discovery.
+expose different fields. Lower heated Drying-stage operation, upper completion,
+upper cold-start from Ready and other models still need acceptance; do not infer
+them from successful idle discovery or a pause/resume test.
 
 The payload schema is shared across appliance types, and entities are created from the fields your
 appliance actually reports — so ovens, fridges and air conditioners on the same firmware family
@@ -191,8 +192,12 @@ are never retried automatically. If confirmation fails, inspect the appliance be
 Lower FlexDry Pause was tested with an attended no-heat cycle: the API reported Pause after two
 seconds and the operator confirmed the drum stopped. A subsequent one-shot resume reported Run
 after two seconds, followed by Pause readback after one second; no settings were changed.
-Upper-compartment actuation still requires hardware acceptance. State guards and routing have
-synthetic regression tests. Do not rely on this integration for unattended appliance safety.
+An attended upper test then used the installed HA Pause and Start/resume buttons: Pause
+readback took approximately 2.6 seconds and Resume 2.4 seconds, and the operator physically
+confirmed both. The running cycle, programme and temperature were not changed; the lower
+compartment remained idle/off. Experimental controls were disabled again after the test.
+This proves upper **resume from Pause**, not a fresh start from Ready. State guards and routing
+also have synthetic regression tests. Do not rely on this integration for unattended appliance safety.
 
 ### Optional local change notifications (experimental)
 
@@ -271,7 +276,8 @@ is meaningful — a second POST while one is pending returns `403` and tells you
 ## Limitations
 
 - **Read-only by default.** Only explicit opt-in adds guarded Start/resume and Pause controls.
-  Capability lists do not prove support for arbitrary writes; upper controls need physical tests.
+  Capability lists do not prove support for arbitrary writes. Upper Pause/resume passed an
+  attended test; upper cold-start from Ready and controls on other models remain unverified.
 - **Polling remains the supported default.** Experimental push-assisted refreshes retain a
   health poll. Lower completion and upper progress callbacks were tested on one FlexDry;
   upper completion and other models need hardware validation. These events do not themselves

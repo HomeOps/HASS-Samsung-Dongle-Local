@@ -89,8 +89,11 @@ Read-only **by default**. Experimental controls and push are explicit options. N
 physical test command without an attended operator's approval. Preserve per-compartment Smart
 Control/Child Lock/identity checks, readback verification and the no-write-retry rule. Never
 delete a subscription not owned by this config entry. Lower FlexDry HTTPS push delivery was
-verified using the actual API/listener on HA's appliance-facing interface. Upper-compartment
-controls/events and other models still require hardware validation; report those limits honestly.
+verified using the actual API/listener on HA's appliance-facing interface and subsequently
+through an installed HA cycle. Upper running telemetry/push and attended HA-button Pause/resume
+are also hardware-verified, with physical confirmation of both control actions. Upper actual
+completion, a fresh start from Ready, lower heated Drying and other models still require
+hardware acceptance; report those limits honestly. Resume from Pause is not proof of cold start.
 
 ---
 *Last garbage-collected: 2026-07-30*
