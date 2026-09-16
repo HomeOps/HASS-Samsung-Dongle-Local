@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from custom_components.samsung_dongle_local.api import DongleError
+
 from .const import SAMPLE_INFORMATION, SAMPLE_WASHER
 
 
@@ -17,13 +19,7 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 
 @pytest.fixture(autouse=True)
 def mock_ssl_contexts():
-    """Skip real certificate loading.
-
-    ``build_contexts`` writes the PEMs to disk and calls ``load_cert_chain``,
-    which needs the genuine AC14K_M material. That certificate is public but
-    deliberately not vendored here, so the contexts are stubbed everywhere they
-    are used.
-    """
+    """Skip real certificate loading."""
     contexts = (MagicMock(name="client_ctx"), MagicMock(name="server_ctx"))
     with (
         patch(
@@ -40,11 +36,17 @@ def mock_ssl_contexts():
 
 @pytest.fixture
 def mock_client():
-    """Patch the appliance client so no sockets are opened.
+    """Patch the appliance client so no sockets are opened."""
+    get_device = AsyncMock()
+    get_device.return_value = SAMPLE_WASHER
 
-    Tests override ``async_get_device.return_value`` to switch between a washer
-    and a dryer payload.
-    """
+    async def _get_device(index: int = 0):
+        if index == 0:
+            return get_device.return_value
+        raise DongleError(f"GET /devices/{index} returned 404")
+
+    get_device.side_effect = _get_device
+
     with (
         patch(
             "custom_components.samsung_dongle_local.api.DongleClient.async_probe",
@@ -52,11 +54,15 @@ def mock_client():
         ) as probe,
         patch(
             "custom_components.samsung_dongle_local.api.DongleClient.async_get_device",
-            new=AsyncMock(return_value=SAMPLE_WASHER),
-        ) as get_device,
+            new=get_device,
+        ),
         patch(
             "custom_components.samsung_dongle_local.api.DongleClient.async_get_information",
             new=AsyncMock(return_value=SAMPLE_INFORMATION),
         ) as get_info,
     ):
-        yield MagicMock(probe=probe, get_device=get_device, get_information=get_info)
+        yield MagicMock(
+            probe=probe,
+            get_device=get_device,
+            get_information=get_info,
+        )

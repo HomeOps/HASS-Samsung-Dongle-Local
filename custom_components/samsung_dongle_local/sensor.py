@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .coordinator import DongleCoordinator
+from .coordinator import DongleCoordinator, SECONDARY_DEVICE_INDEX
 from .entity import DongleEntity, parse_hhmmss
 
 
@@ -28,25 +28,12 @@ class DongleSensorDescription(SensorEntityDescription):
     """A sensor plus how to pull it out of the payload."""
 
     value_fn: Callable[[dict[str, Any], dict[str, Any]], Any]
-    # Only create the entity if the appliance actually reports the field --
-    # washers and dryers share a schema but populate different halves of it.
     exists_fn: Callable[[dict[str, Any], dict[str, Any]], bool]
-    # Where the appliance advertises this field's vocabulary, e.g.
-    # supportedProgress. Present => the sensor becomes a proper enum, which
-    # gives HA long-term statistics (time-in-state) and translatable state
-    # names. Absent => it stays a plain string sensor.
     options_fn: Callable[[dict[str, Any], dict[str, Any]], list[str] | None] | None = None
 
 
 def slugify_state(value: str) -> str:
-    """Samsung's CamelCase -> a Home Assistant enum slug.
-
-    ``RinseHold`` -> ``rinse_hold``, ``None`` -> ``none``.
-
-    Required, not cosmetic: hassfest rejects translation keys that are not
-    ``[a-z0-9-_]+``, so an enum whose states keep the vendor casing cannot have
-    translated names at all.
-    """
+    """Convert Samsung CamelCase to a Home Assistant enum slug."""
     return re.sub(r"(?<!^)(?=[A-Z])", "_", value).lower()
 
 
@@ -62,9 +49,6 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
     DongleSensorDescription(
         key="state",
         translation_key="state",
-        # Deliberately NOT an enum: the payload advertises no vocabulary for
-        # this field. Only "Ready" and "Run" have been observed, and an enum
-        # that meets an unlisted value breaks the entity mid-cycle.
         value_fn=_op("state"),
         exists_fn=lambda op, _a: "state" in op,
     ),
@@ -89,12 +73,9 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         translation_key="remaining_time",
         native_unit_of_measurement=UnitOfTime.MINUTES,
         device_class=SensorDeviceClass.DURATION,
-        # Note: while idle this is the *estimate* for the selected cycle, not
-        # a countdown. It only counts down once a cycle is running.
         value_fn=lambda op, _a: parse_hhmmss(op.get("remainingTime")),
         exists_fn=lambda op, _a: "remainingTime" in op,
     ),
-    # --- dryer-specific ---
     DongleSensorDescription(
         key="dry_level",
         translation_key="dry_level",
@@ -111,7 +92,6 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         value_fn=lambda _op, a: parse_hhmmss(a.get("dryTime")),
         exists_fn=lambda _op, a: "dryTime" in a,
     ),
-    # --- washer-specific ---
     DongleSensorDescription(
         key="soil_level",
         translation_key="soil_level",
@@ -128,7 +108,6 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         value_fn=_app("spinLevel"),
         exists_fn=lambda _op, a: "spinLevel" in a,
     ),
-    # --- shared ---
     DongleSensorDescription(
         key="water_temperature",
         translation_key="water_temperature",
@@ -140,6 +119,24 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
 )
 
 
+def _entities_for_device(
+    coordinator: DongleCoordinator, device_index: int
+) -> list[DongleSensor]:
+    """Build sensors present in one logical appliance payload."""
+    device = (
+        coordinator.secondary_data
+        if device_index == SECONDARY_DEVICE_INDEX
+        else coordinator.data or {}
+    )
+    operation = device.get("Operation", {}) or {}
+    appliance = device.get("Washer", {}) or {}
+    return [
+        DongleSensor(coordinator, description, device_index)
+        for description in SENSORS
+        if description.exists_fn(operation, appliance)
+    ]
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -147,15 +144,21 @@ async def async_setup_entry(
 ) -> None:
     """Create sensors the appliance actually reports."""
     coordinator: DongleCoordinator = hass.data[DOMAIN][entry.entry_id]
-    device = coordinator.data or {}
-    operation = device.get("Operation", {}) or {}
-    appliance = device.get("Washer", {}) or {}
+    async_add_entities(_entities_for_device(coordinator, coordinator.index))
+    secondary_added = False
 
-    async_add_entities(
-        DongleSensor(coordinator, description)
-        for description in SENSORS
-        if description.exists_fn(operation, appliance)
-    )
+    def _async_add_secondary_entities() -> None:
+        nonlocal secondary_added
+        if secondary_added or not coordinator.secondary_data:
+            return
+        entities = _entities_for_device(coordinator, SECONDARY_DEVICE_INDEX)
+        if not entities:
+            return
+        async_add_entities(entities)
+        secondary_added = True
+
+    _async_add_secondary_entities()
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_secondary_entities))
 
 
 class DongleSensor(DongleEntity, SensorEntity):
@@ -164,30 +167,23 @@ class DongleSensor(DongleEntity, SensorEntity):
     entity_description: DongleSensorDescription
 
     def __init__(
-        self, coordinator: DongleCoordinator, description: DongleSensorDescription
+        self,
+        coordinator: DongleCoordinator,
+        description: DongleSensorDescription,
+        device_index: int = 0,
     ) -> None:
-        super().__init__(coordinator, description.key)
+        super().__init__(coordinator, description.key, device_index)
         self.entity_description = description
 
     @property
     def native_value(self) -> Any:
         value = self.entity_description.value_fn(self._operation, self._appliance)
-        # Enum states are slugified to satisfy HA's translation key rules; the
-        # plain string sensors keep the appliance's own casing.
         if self.entity_description.options_fn is not None and isinstance(value, str):
             return slugify_state(value)
         return value
 
     @property
     def options(self) -> list[str] | None:
-        """Vocabulary for enum sensors, taken from the appliance itself.
-
-        The current value is appended if the appliance ever reports something
-        outside its own advertised list. An enum sensor whose state is not in
-        ``options`` raises and goes unknown, and this protocol was reverse
-        engineered from two appliances -- better to surface an unexpected value
-        than to break the entity mid-cycle.
-        """
         if self.entity_description.options_fn is None:
             return None
         advertised = self.entity_description.options_fn(self._operation, self._appliance)
@@ -201,12 +197,6 @@ class DongleSensor(DongleEntity, SensorEntity):
 
     @property
     def device_class(self) -> SensorDeviceClass | None:
-        """Drop back to a plain sensor when the appliance advertises no vocabulary.
-
-        ``device_class`` is fixed per description, but whether a vocabulary
-        exists is per appliance -- an untested model may omit the
-        ``supported*`` list entirely, and ENUM without options is invalid.
-        """
         if self.entity_description.options_fn is not None and not self.options:
             return None
         return self.entity_description.device_class
