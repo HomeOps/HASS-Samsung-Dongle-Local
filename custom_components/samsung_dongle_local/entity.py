@@ -8,7 +8,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import DongleCoordinator
+from .coordinator import DongleCoordinator, SECONDARY_DEVICE_INDEX
 
 
 def parse_hhmmss(value: Any) -> int | None:
@@ -30,14 +30,26 @@ class DongleEntity(CoordinatorEntity[DongleCoordinator]):
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: DongleCoordinator, key: str) -> None:
+    def __init__(
+        self, coordinator: DongleCoordinator, key: str, device_index: int = 0
+    ) -> None:
         super().__init__(coordinator)
-        device = coordinator.data or {}
-        uuid = device.get("uuid") or coordinator.client.host
-        self._attr_unique_id = f"{uuid}_{key}"
+        self.device_index = device_index
+
+        # Both compartments belong to one physical appliance, so anchor the
+        # registry identity to /devices/0 even if /devices/1 carries its own
+        # id/uuid fields. Keep existing primary unique IDs unchanged.
+        primary = coordinator.data or {}
+        uuid = primary.get("uuid") or coordinator.client.host
+        if device_index == SECONDARY_DEVICE_INDEX:
+            self._attr_unique_id = f"{uuid}_upper_{key}"
+            label = key.replace("_", " ").capitalize()
+            self._attr_name = f"Upper {label}"
+        else:
+            self._attr_unique_id = f"{uuid}_{key}"
 
         info = coordinator.information or {}
-        model = info.get("modelID") or device.get("description") or "Samsung appliance"
+        model = info.get("modelID") or primary.get("description") or "Samsung appliance"
         # modelID looks like "DONGLE_WF7500|00185441|" -- keep the useful half.
         model = model.split("|")[0]
 
@@ -50,13 +62,15 @@ class DongleEntity(CoordinatorEntity[DongleCoordinator]):
             identifiers={(DOMAIN, str(uuid))},
             manufacturer=info.get("manufacturer") or "Samsung Electronics",
             model=model,
-            name=device.get("name") or device.get("type") or "Samsung appliance",
+            name=primary.get("name") or primary.get("type") or "Samsung appliance",
             sw_version=sw_version,
             configuration_url=f"https://{coordinator.client.host}:8888/devices",
         )
 
     @property
     def _device(self) -> dict[str, Any]:
+        if self.device_index == SECONDARY_DEVICE_INDEX:
+            return self.coordinator.secondary_data
         return self.coordinator.data or {}
 
     @property
@@ -75,4 +89,4 @@ class DongleEntity(CoordinatorEntity[DongleCoordinator]):
 
     @property
     def available(self) -> bool:
-        return super().available and bool(self.coordinator.data)
+        return super().available and bool(self._device)

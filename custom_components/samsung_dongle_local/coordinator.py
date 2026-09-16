@@ -1,4 +1,4 @@
-"""Polling coordinator for a single Samsung dongle appliance."""
+"""Polling coordinator for Samsung dongle appliances."""
 
 from __future__ import annotations
 
@@ -15,9 +15,14 @@ from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
+# FlexWash/FlexDry expose the upper compartment as /devices/1. Ordinary
+# single-compartment appliances return an error for this index, so probing it
+# is harmless and lets a sleeping upper compartment be discovered later.
+SECONDARY_DEVICE_INDEX = 1
+
 
 class DongleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Fetch ``/devices/<index>`` on an interval."""
+    """Fetch the primary appliance and an optional secondary compartment."""
 
     def __init__(
         self,
@@ -36,6 +41,7 @@ class DongleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client = client
         self.index = index
         self.information: dict[str, Any] = {}
+        self.secondary_data: dict[str, Any] = {}
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
@@ -47,6 +53,16 @@ class DongleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except DongleError as err:
             raise UpdateFailed(str(err)) from err
+
+        # FlexWash/FlexDry expose their upper compartment as /devices/1, but
+        # that endpoint may disappear while the compartment is asleep. Keep
+        # the primary poll authoritative and treat the secondary as optional.
+        try:
+            self.secondary_data = await self.client.async_get_device(
+                SECONDARY_DEVICE_INDEX
+            )
+        except DongleError:
+            self.secondary_data = {}
 
         if not self.information:
             try:

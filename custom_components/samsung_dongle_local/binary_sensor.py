@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, IDLE_STATES, RUNNING_PROGRESS
-from .coordinator import DongleCoordinator
+from .coordinator import DongleCoordinator, SECONDARY_DEVICE_INDEX
 from .entity import DongleEntity
 
 
@@ -29,12 +29,7 @@ class DongleBinarySensorDescription(BinarySensorEntityDescription):
 
 
 def _is_running(operation: dict[str, Any], _appliance: dict[str, Any]) -> bool | None:
-    """A cycle is under way.
-
-    Derived from both fields because neither is sufficient alone: ``progress``
-    reads ``None`` while idle *and* briefly at cycle start, and ``state`` reads
-    ``Ready`` on an idle machine with a cycle merely selected.
-    """
+    """Return whether a cycle is under way."""
     progress = operation.get("progress")
     state = operation.get("state")
     if progress is None and state is None:
@@ -62,9 +57,6 @@ BINARY_SENSORS: tuple[DongleBinarySensorDescription, ...] = (
     DongleBinarySensorDescription(
         key="child_lock",
         translation_key="child_lock",
-        # "Ready" means unlocked. Worth surfacing: while Child Lock is engaged
-        # Samsung disables Smart Control entirely, so pairing and any future
-        # remote control silently stop working.
         value_fn=lambda op, _a: op.get("kidsLock") not in ("Ready", None),
         exists_fn=lambda op, _a: "kidsLock" in op,
     ),
@@ -77,21 +69,45 @@ BINARY_SENSORS: tuple[DongleBinarySensorDescription, ...] = (
 )
 
 
+def _entities_for_device(
+    coordinator: DongleCoordinator, device_index: int
+) -> list[DongleBinarySensor]:
+    """Build binary sensors present in one logical appliance payload."""
+    device = (
+        coordinator.secondary_data
+        if device_index == SECONDARY_DEVICE_INDEX
+        else coordinator.data or {}
+    )
+    operation = device.get("Operation", {}) or {}
+    appliance = device.get("Washer", {}) or {}
+    return [
+        DongleBinarySensor(coordinator, description, device_index)
+        for description in BINARY_SENSORS
+        if description.exists_fn(operation, appliance)
+    ]
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: DongleCoordinator = hass.data[DOMAIN][entry.entry_id]
-    device = coordinator.data or {}
-    operation = device.get("Operation", {}) or {}
-    appliance = device.get("Washer", {}) or {}
+    async_add_entities(_entities_for_device(coordinator, coordinator.index))
+    secondary_added = False
 
-    async_add_entities(
-        DongleBinarySensor(coordinator, description)
-        for description in BINARY_SENSORS
-        if description.exists_fn(operation, appliance)
-    )
+    def _async_add_secondary_entities() -> None:
+        nonlocal secondary_added
+        if secondary_added or not coordinator.secondary_data:
+            return
+        entities = _entities_for_device(coordinator, SECONDARY_DEVICE_INDEX)
+        if not entities:
+            return
+        async_add_entities(entities)
+        secondary_added = True
+
+    _async_add_secondary_entities()
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_secondary_entities))
 
 
 class DongleBinarySensor(DongleEntity, BinarySensorEntity):
@@ -100,9 +116,12 @@ class DongleBinarySensor(DongleEntity, BinarySensorEntity):
     entity_description: DongleBinarySensorDescription
 
     def __init__(
-        self, coordinator: DongleCoordinator, description: DongleBinarySensorDescription
+        self,
+        coordinator: DongleCoordinator,
+        description: DongleBinarySensorDescription,
+        device_index: int = 0,
     ) -> None:
-        super().__init__(coordinator, description.key)
+        super().__init__(coordinator, description.key, device_index)
         self.entity_description = description
 
     @property
