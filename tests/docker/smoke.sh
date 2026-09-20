@@ -32,6 +32,7 @@ MODULES = [
     "api",
     "ssl_util",
     "coordinator",
+    "catalog",
     "config_flow",
     "entity",
     "sensor",

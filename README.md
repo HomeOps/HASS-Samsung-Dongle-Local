@@ -161,8 +161,31 @@ All resources advertised by `/devices` receive separate HA devices, identified b
 not list order. This exposes both FlexDry compartments through one entry and one state fetch.
 The original main-device IDs and history are preserved. Additional resources have a `(unit N)`
 suffix; on the tested FlexDry, unit 1 is the upper dryer. Rename that HA device if desired.
-Reload the integration if a previously absent resource or new capability becomes advertised.
+Newly advertised resources and supported fields are added after a successful update;
+an integration reload is not required.
 Devices without the list endpoint fall back to `/devices/0` on HTTP 404/405 only.
+
+### Powered off during Home Assistant startup
+
+An already configured appliance may legitimately be unreachable while powered off.
+The integration remembers its discovered compartment identities and supported entities,
+so a Home Assistant restart can load those entities as **unavailable** instead of leaving
+the integration in setup retry. Existing installations can recover this discovery catalog
+from their entry-scoped device/entity registry records when those records identify the
+compartments unambiguously. First-time setup still requires an online appliance; missing
+or invalid discovery records fall back to Home Assistant's normal setup retry.
+
+Only identity and capability metadata is remembered. Cycle state, remaining time, alarms
+and Smart Control permission are **not** restored as current readings. A fresh authenticated
+read is required before an entity becomes available. While unreachable, local recovery
+polling uses the normal **30-second interval**; request duration and scheduling can add
+latency. With push enabled, listener/subscription setup is retried automatically after
+authenticated recovery, without re-pairing or sending a Start/Pause command. Rejected
+authentication and changed compartment identities are not treated as normal power-off.
+
+Offline startup and recovery have automated regression coverage. A real appliance wake
+after installing this change remains a separate hardware acceptance check; the earlier
+power-on result above tested recovery of an already-loaded integration.
 
 `Running` is derived from `state` *and* `progress` together, because neither is reliable alone:
 `progress` reads `None` both while idle and briefly at cycle start, and `state` reads `Ready` on an
@@ -243,6 +266,8 @@ callback, normal 30-second polling remains. After that, callbacks drive refreshe
 reboots. Subscription failure restores normal polling. Thus this is **push-assisted**, not
 zero-polling. If events are lost silently, updates may lag until the health poll; disable this
 option to restore the regular interval. Diagnostics show the mode and accepted-callback count.
+Once a state read detects an unreachable appliance, recovery polling returns to 30 seconds.
+Failure to start the optional listener is retryable rather than requiring an integration reload.
 
 One stable owner UUID identifies only this entry's subscription. Reloads reuse/reconcile it;
 unload/HA shutdown removes only owned entries. If the appliance is unreachable during cleanup,

@@ -93,19 +93,32 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: DongleCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        DongleBinarySensor(coordinator, description, index)
-        for index, device in (coordinator.data or {}).items()
-        for description in BINARY_SENSORS
-        if description.exists_fn(
-            device.get("Operation", {}) or {}, device.get("Washer", {}) or {}
-        )
-    )
-    async_add_entities(
-        entity(coordinator, index)
-        for index in (coordinator.data or {})
-        for entity in (DongleRemoteControl, DongleAlarm)
-    )
+    added: set[tuple[str, str]] = set()
+
+    def add_discovered() -> None:
+        entities = []
+        for index, device in coordinator.catalog.items():
+            for description in BINARY_SENSORS:
+                identity = (index, description.key)
+                if (
+                    identity not in added
+                    and description.key in device["binary_sensors"]
+                ):
+                    added.add(identity)
+                    entities.append(DongleBinarySensor(coordinator, description, index))
+            for key, entity in (
+                ("remote_control", DongleRemoteControl),
+                ("alarm", DongleAlarm),
+            ):
+                identity = (index, key)
+                if identity not in added and key in device["binary_sensors"]:
+                    added.add(identity)
+                    entities.append(entity(coordinator, index))
+        if entities:
+            async_add_entities(entities)
+
+    add_discovered()
+    entry.async_on_unload(coordinator.async_add_listener(add_discovered))
 
 
 class DongleBinarySensor(DongleEntity, BinarySensorEntity):

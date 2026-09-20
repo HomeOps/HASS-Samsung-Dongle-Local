@@ -4,16 +4,31 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import socket
+import ssl
 from datetime import timedelta
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryError,
+    HomeAssistantError,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import DongleAuthError, DongleClient, DongleError
-from .const import CONF_ENABLE_CONTROLS, DEFAULT_SCAN_INTERVAL, DOMAIN
+from .api import DongleAuthError, DongleClient, DongleError, local_ip_towards
+from .catalog import DiscoveryCatalog, device_identity, discover
+from .const import (
+    CONF_ENABLE_CONTROLS,
+    CONF_ENABLE_PUSH,
+    CONF_PUSH_PORT,
+    DEFAULT_PUSH_PORT,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+)
 from .push import LocalPush
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,6 +43,7 @@ class DongleCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         hass: HomeAssistant,
         entry: ConfigEntry,
         client: DongleClient,
+        server_ctx: ssl.SSLContext | None = None,
     ) -> None:
         super().__init__(
             hass,
@@ -38,6 +54,10 @@ class DongleCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         )
         self.client = client
         self.entry = entry
+        self.catalog: dict[str, dict[str, Any]] = {}
+        self._catalog_store = DiscoveryCatalog(hass, entry)
+        self._server_ctx = server_ctx
+        self._stopping = False
         self.information: dict[str, dict[str, Any]] = {}
         self.configuration: dict[str, dict[str, Any]] = {}
         self.identities: dict[str, str | None] = {}
@@ -49,8 +69,21 @@ class DongleCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self._hint_task: asyncio.Task | None = None
         self._hint_pending = False
 
+    async def async_load_catalog(self) -> None:
+        self.catalog = await self._catalog_store.async_load()
+        self.identities = {index: item["uuid"] for index, item in self.catalog.items()}
+
+    def _offline(self) -> None:
+        self.configuration = {}
+        self.update_interval = DEFAULT_SCAN_INTERVAL
+        self._next_subscription_check = 0
+        if self.entry.options.get(CONF_ENABLE_PUSH, False):
+            self.push_status = "waiting_for_appliance"
+
     def notification_received(self) -> None:
         """Coalesce bursts; only authenticated reads can update entity state."""
+        if self._stopping:
+            return
         self.push_status = "receiving"
         self.update_interval = timedelta(minutes=5)
         self._hint_pending = True
@@ -66,39 +99,68 @@ class DongleCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             await self.async_request_refresh()
 
     async def async_shutdown_push(self) -> None:
+        self._stopping = True
         if self._hint_task:
             self._hint_task.cancel()
             await asyncio.gather(self._hint_task, return_exceptions=True)
-        if self.push:
-            await self.push.async_stop()
-            self.push = None
+        async with self._operation_lock:
+            if self.push:
+                await self.push.async_stop()
+                self.push = None
 
     async def _async_reconcile_subscription(self) -> None:
         now = asyncio.get_running_loop().time()
-        if not self.push or now < self._next_subscription_check:
+        if (
+            self._stopping
+            or (not self.push and not self.entry.options.get(CONF_ENABLE_PUSH, False))
+            or now < self._next_subscription_check
+        ):
             return
         self._next_subscription_check = now + 300
         try:
-            await self.push.async_ensure_subscription()
-        except DongleError:
+            if self.push:
+                await self.push.async_ensure_subscription()
+                if self.push_status != "receiving":
+                    self.push_status = "waiting_for_callback"
+            else:
+                local_ip = await self.hass.async_add_executor_job(
+                    local_ip_towards, self.client.host
+                )
+                peer_ip = await self.hass.async_add_executor_job(
+                    socket.gethostbyname, self.client.host
+                )
+                push = LocalPush(
+                    self.client,
+                    str(
+                        uuid5(NAMESPACE_URL, f"{DOMAIN}/{self.entry.entry_id}")
+                    ).upper(),
+                    local_ip,
+                    peer_ip,
+                    self.entry.options.get(CONF_PUSH_PORT, DEFAULT_PUSH_PORT),
+                    self._server_ctx,
+                    self.notification_received,
+                )
+                await push.async_start()
+                self.push = push
+                self.push_status = "waiting_for_callback"
+        except (DongleError, OSError):
             # A successful state read remains valid if the optional subscription
             # disappears or fails. Resume normal polling until a new hint arrives.
             self.push_status = "polling_fallback"
             self.update_interval = DEFAULT_SCAN_INTERVAL
+            self._next_subscription_check = now + DEFAULT_SCAN_INTERVAL.total_seconds()
 
     async def _async_update_data(self) -> dict[str, dict[str, Any]]:
         async with self._operation_lock:
             try:
                 devices = await self.client.async_get_devices()
                 for index, device in devices.items():
-                    if (
-                        index in self.identities
-                        and device.get("uuid") != self.identities[index]
-                    ):
-                        raise DongleError(
+                    identity = device_identity(self.entry, index, device)
+                    if index in self.identities and identity != self.identities[index]:
+                        raise ConfigEntryError(
                             "Compartment identity changed; reconfigure the integration"
                         )
-                    self.identities.setdefault(index, device.get("uuid"))
+                    self.identities.setdefault(index, identity)
                 configuration = {}
                 for index in devices:
                     try:
@@ -121,12 +183,21 @@ class DongleCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                         except DongleError:
                             _LOGGER.debug("Could not read compartment metadata")
                 self.configuration = configuration
+                catalog = discover(self.entry, devices, self.information, self.catalog)
+                if catalog != self.catalog:
+                    await self._catalog_store.async_save(catalog)
+                    self.catalog = catalog
                 await self._async_reconcile_subscription()
                 return devices
             except DongleAuthError as err:
+                self._offline()
                 raise ConfigEntryAuthFailed(str(err)) from err
             except DongleError as err:
+                self._offline()
                 raise UpdateFailed(str(err)) from err
+            except ConfigEntryError:
+                self._offline()
+                raise
 
     async def async_control(self, index: str, target: str) -> None:
         """Explicit opt-in start/resume or pause, without optimistic success."""

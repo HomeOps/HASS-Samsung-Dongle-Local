@@ -149,14 +149,21 @@ async def async_setup_entry(
 ) -> None:
     """Create sensors the appliance actually reports."""
     coordinator: DongleCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        DongleSensor(coordinator, description, index)
-        for index, device in (coordinator.data or {}).items()
-        for description in SENSORS
-        if description.exists_fn(
-            device.get("Operation", {}) or {}, device.get("Washer", {}) or {}
-        )
-    )
+    added: set[tuple[str, str]] = set()
+
+    def add_discovered() -> None:
+        entities = []
+        for index, device in coordinator.catalog.items():
+            for description in SENSORS:
+                identity = (index, description.key)
+                if identity not in added and description.key in device["sensors"]:
+                    added.add(identity)
+                    entities.append(DongleSensor(coordinator, description, index))
+        if entities:
+            async_add_entities(entities)
+
+    add_discovered()
+    entry.async_on_unload(coordinator.async_add_listener(add_discovered))
 
 
 class DongleSensor(DongleEntity, SensorEntity):
@@ -174,7 +181,7 @@ class DongleSensor(DongleEntity, SensorEntity):
         self.entity_description = description
         if (
             description.key == "water_temperature"
-            and self._device.get("type") == "Dryer"
+            and coordinator.catalog[index]["type"] == "Dryer"
         ):
             self._attr_translation_key = "drying_temperature"
 
@@ -202,6 +209,10 @@ class DongleSensor(DongleEntity, SensorEntity):
         advertised = self.entity_description.options_fn(
             self._operation, self._appliance
         )
+        if not advertised:
+            advertised = self.coordinator.catalog[self.index]["options"].get(
+                self.entity_description.key
+            )
         if not advertised:
             return None
         options = [slugify_state(option) for option in advertised]

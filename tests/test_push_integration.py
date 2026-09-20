@@ -15,7 +15,7 @@ from .test_sensor import _setup
 
 
 async def test_default_does_not_open_listener(hass, mock_client):
-    with patch("custom_components.samsung_dongle_local.LocalPush") as push:
+    with patch("custom_components.samsung_dongle_local.coordinator.LocalPush") as push:
         await _setup(hass, WASHER_HOST, WASHER_UUID, WASHER_TOKEN)
         push.assert_not_called()
 
@@ -26,13 +26,16 @@ async def test_push_starts_in_polling_and_unloads_cleanly(hass, mock_client):
     push.async_stop = AsyncMock()
     push.async_ensure_subscription = AsyncMock()
     with (
-        patch("custom_components.samsung_dongle_local.LocalPush", return_value=push),
         patch(
-            "custom_components.samsung_dongle_local.local_ip_towards",
+            "custom_components.samsung_dongle_local.coordinator.LocalPush",
+            return_value=push,
+        ),
+        patch(
+            "custom_components.samsung_dongle_local.coordinator.local_ip_towards",
             return_value="192.0.2.20",
         ),
         patch(
-            "custom_components.samsung_dongle_local.socket.gethostbyname",
+            "custom_components.samsung_dongle_local.coordinator.socket.gethostbyname",
             return_value="192.0.2.10",
         ),
     ):
@@ -56,13 +59,16 @@ async def test_push_failure_keeps_working_sensors(hass, mock_client):
     push = MagicMock()
     push.async_start = AsyncMock(side_effect=DongleError("unsupported"))
     with (
-        patch("custom_components.samsung_dongle_local.LocalPush", return_value=push),
         patch(
-            "custom_components.samsung_dongle_local.local_ip_towards",
+            "custom_components.samsung_dongle_local.coordinator.LocalPush",
+            return_value=push,
+        ),
+        patch(
+            "custom_components.samsung_dongle_local.coordinator.local_ip_towards",
             return_value="192.0.2.20",
         ),
         patch(
-            "custom_components.samsung_dongle_local.socket.gethostbyname",
+            "custom_components.samsung_dongle_local.coordinator.socket.gethostbyname",
             return_value="192.0.2.10",
         ),
     ):

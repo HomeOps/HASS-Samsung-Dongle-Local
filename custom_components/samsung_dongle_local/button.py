@@ -18,12 +18,22 @@ async def async_setup_entry(
     coordinator: DongleCoordinator = hass.data[DOMAIN][entry.entry_id]
     if not entry.options.get(CONF_ENABLE_CONTROLS, False):
         return
-    async_add_entities(
-        DongleControl(coordinator, index, key, target)
-        for index, device in (coordinator.data or {}).items()
-        if device.get("type") in {"Washer", "Dryer"}
-        for key, target in (("start_resume", "Run"), ("pause", "Pause"))
-    )
+    added: set[str] = set()
+
+    def add_discovered() -> None:
+        entities = []
+        for index, device in coordinator.catalog.items():
+            if index not in added and device["controls"]:
+                added.add(index)
+                entities.extend(
+                    DongleControl(coordinator, index, key, target)
+                    for key, target in (("start_resume", "Run"), ("pause", "Pause"))
+                )
+        if entities:
+            async_add_entities(entities)
+
+    add_discovered()
+    entry.async_on_unload(coordinator.async_add_listener(add_discovered))
 
 
 class DongleControl(DongleEntity, ButtonEntity):

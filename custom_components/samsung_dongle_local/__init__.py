@@ -3,26 +3,21 @@
 from __future__ import annotations
 
 import logging
-import socket
-from uuid import NAMESPACE_URL, uuid5
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from .api import DongleClient, DongleError, local_ip_towards
+from .api import DongleClient
 from .const import (
     CONF_CERT_PEM,
-    CONF_ENABLE_PUSH,
     CONF_KEY_PEM,
-    CONF_PUSH_PORT,
     CONF_TOKEN,
-    DEFAULT_PUSH_PORT,
     DOMAIN,
 )
 from .coordinator import DongleCoordinator
-from .push import LocalPush
 from .ssl_util import InvalidCertificate, build_contexts
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,30 +37,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     client = DongleClient(
         entry.data[CONF_HOST], client_ctx, token=entry.data[CONF_TOKEN]
     )
-    coordinator = DongleCoordinator(hass, entry, client)
-    await coordinator.async_config_entry_first_refresh()
-
-    if entry.options.get(CONF_ENABLE_PUSH, False):
-        try:
-            local_ip = await hass.async_add_executor_job(local_ip_towards, client.host)
-            peer_ip = await hass.async_add_executor_job(
-                socket.gethostbyname, client.host
-            )
-            push = LocalPush(
-                client,
-                str(uuid5(NAMESPACE_URL, f"{DOMAIN}/{entry.entry_id}")).upper(),
-                local_ip,
-                peer_ip,
-                entry.options.get(CONF_PUSH_PORT, DEFAULT_PUSH_PORT),
-                server_ctx,
-                coordinator.notification_received,
-            )
-            await push.async_start()
-            coordinator.push = push
-            coordinator.push_status = "waiting_for_callback"
-        except (OSError, DongleError):
-            coordinator.push_status = "polling_fallback"
-            _LOGGER.warning("Local subscription unavailable; retaining normal polling")
+    coordinator = DongleCoordinator(hass, entry, client, server_ctx)
+    await coordinator.async_load_catalog()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady:
+        # An established appliance can legitimately be powered off at HA startup.
+        # Never disguise authentication, identity or programming errors as sleep.
+        if not coordinator.catalog or not isinstance(
+            coordinator.last_exception, UpdateFailed
+        ):
+            await coordinator.async_shutdown_push()
+            raise
+    except BaseException:
+        await coordinator.async_shutdown_push()
+        raise
 
     async def stop_push(_event):
         await coordinator.async_shutdown_push()
@@ -75,7 +61,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        await coordinator.async_shutdown_push()
+        hass.data[DOMAIN].pop(entry.entry_id, None)
+        raise
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 

@@ -36,30 +36,15 @@ class DongleEntity(CoordinatorEntity[DongleCoordinator]):
     ) -> None:
         super().__init__(coordinator)
         self.index = index
-        device = self._device
-        root_id = coordinator.entry.unique_id or coordinator.client.host
-        uuid = device.get("uuid") or (root_id if index == "0" else f"{root_id}_{index}")
+        discovery = coordinator.catalog[index]
+        uuid = discovery["uuid"]
         self._attr_unique_id = f"{uuid}_{key}"
-
-        info = coordinator.information.get(index, {})
-        model = info.get("modelID") or device.get("description") or "Samsung appliance"
-        # modelID looks like "DONGLE_WF7500|00185441|" -- keep the useful half.
-        model = model.split("|")[0]
-
-        sw_version = None
-        for version in info.get("Versions", []):
-            if version.get("type") == "Software":
-                sw_version = version.get("number")
-
-        name = device.get("name") or device.get("type") or "Samsung appliance"
-        if index != "0":
-            name = f"{name} (unit {index})"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, str(uuid))},
-            manufacturer=info.get("manufacturer") or "Samsung Electronics",
-            model=model,
-            name=name,
-            sw_version=sw_version,
+            manufacturer=discovery["manufacturer"],
+            model=discovery["model"],
+            name=discovery["name"],
+            sw_version=discovery["sw_version"] or None,
             configuration_url=f"https://{coordinator.client.host}:8888/devices/{index}",
         )
 
