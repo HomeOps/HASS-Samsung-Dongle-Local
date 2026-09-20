@@ -182,6 +182,10 @@ polling uses the normal **30-second interval**; request duration and scheduling 
 latency. With push enabled, listener/subscription setup is retried automatically after
 authenticated recovery, without re-pairing or sending a Start/Pause command. Rejected
 authentication and changed compartment identities are not treated as normal power-off.
+If authentication really is rejected, HA offers a reauthentication form for that
+existing entry. A replacement token is saved only after verifying the same appliance
+UUID. Leaving the token blank opens the existing pairing instructions; it does not
+start pairing until you explicitly submit that next screen.
 
 Offline startup and recovery have automated regression coverage. A real appliance wake
 after installing this change remains a separate hardware acceptance check; the earlier

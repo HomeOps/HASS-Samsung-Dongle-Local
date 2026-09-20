@@ -65,6 +65,45 @@ class SamsungDongleConfigFlow(ConfigFlow, domain=DOMAIN):
         self._host: str | None = None
         self._cert_pem: str | None = None
         self._key_pem: str | None = None
+        self._reauth_entry: ConfigEntry | None = None
+        self._finish_step = "pair"
+
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
+        """Ask before any credential readback or physical pairing handshake."""
+        self._reauth_entry = self._get_reauth_entry()
+        self._host = self._reauth_entry.data[CONF_HOST]
+        self._cert_pem = self._reauth_entry.data[CONF_CERT_PEM]
+        self._key_pem = self._reauth_entry.data.get(CONF_KEY_PEM)
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Verify a supplied token, or let the user explicitly begin pairing."""
+        errors: dict[str, str] = {}
+        self._finish_step = "reauth_confirm"
+        if user_input is not None:
+            try:
+                (
+                    self._client_ctx,
+                    self._server_ctx,
+                ) = await self.hass.async_add_executor_job(
+                    build_contexts, self._cert_pem, self._key_pem
+                )
+            except InvalidCertificate:
+                errors["base"] = "invalid_certificate"
+            else:
+                token = (user_input.get(CONF_TOKEN) or "").strip()
+                if token:
+                    return await self._async_finish(token)
+                # Merely arriving at this form never starts a pairing request.
+                return await self.async_step_pair()
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Optional(CONF_TOKEN, default=""): str}),
+            errors=errors,
+            description_placeholders={"host": self._host or ""},
+        )
 
     def _existing_credentials(self) -> tuple[str, str]:
         """Reuse CA material from an appliance already configured.
@@ -133,6 +172,7 @@ class SamsungDongleConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Confirm, then run the handshake while the user presses the button."""
         errors: dict[str, str] = {}
+        self._finish_step = "pair"
 
         if user_input is not None:
             assert self._host is not None
@@ -170,16 +210,42 @@ class SamsungDongleConfigFlow(ConfigFlow, domain=DOMAIN):
             device = await client.async_get_device()
         except DongleAuthError:
             return self.async_show_form(
-                step_id="pair",
-                data_schema=vol.Schema({}),
+                step_id=self._finish_step,
+                data_schema=self._verification_schema(),
                 errors={"base": "invalid_token"},
+                description_placeholders={"host": self._host},
             )
         except DongleError:
             return self.async_show_form(
-                step_id="pair",
-                data_schema=vol.Schema({}),
+                step_id=self._finish_step,
+                data_schema=self._verification_schema(),
                 errors={"base": "cannot_connect"},
+                description_placeholders={"host": self._host},
             )
+
+        if self._reauth_entry is not None:
+            uuid = device.get("uuid")
+            if (
+                not isinstance(uuid, str)
+                or not uuid
+                or not self._reauth_entry.unique_id
+            ):
+                return self.async_abort(reason="cannot_verify_identity")
+            if uuid != self._reauth_entry.unique_id:
+                return self.async_abort(reason="wrong_device")
+            # The existing listener reloads changed data. Otherwise schedule one
+            # explicitly, including when physical pairing returns the same token.
+            listener_reloads = bool(self._reauth_entry.update_listeners) and (
+                self._reauth_entry.data[CONF_TOKEN] != token
+            )
+            result = self.async_update_and_abort(
+                self._reauth_entry, data_updates={CONF_TOKEN: token}
+            )
+            if not listener_reloads:
+                self.hass.config_entries.async_schedule_reload(
+                    self._reauth_entry.entry_id
+                )
+            return result
 
         uuid = device.get("uuid") or self._host
         await self.async_set_unique_id(str(uuid))
@@ -195,6 +261,11 @@ class SamsungDongleConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_TOKEN: token,
             },
         )
+
+    def _verification_schema(self) -> vol.Schema:
+        if self._finish_step == "reauth_confirm":
+            return vol.Schema({vol.Optional(CONF_TOKEN, default=""): str})
+        return vol.Schema({})
 
 
 class SamsungDongleOptionsFlow(OptionsFlow):

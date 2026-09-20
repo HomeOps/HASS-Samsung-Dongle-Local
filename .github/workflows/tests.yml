@@ -6,13 +6,17 @@ on:
 
 jobs:
   pytest:
-    name: Pytest (HA test harness)
+    name: Pytest (HA test harness, Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python }}
           cache: pip
       - name: Install test dependencies
         run: pip install -r requirements_test.txt

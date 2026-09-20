@@ -11,6 +11,13 @@
           "token": "Device token (optional)"
         }
       },
+      "reauth_confirm": {
+        "title": "Reconnect the existing Samsung appliance",
+        "description": "The appliance at {host} rejected its token. Enter a replacement token if you already have one, or leave it blank to open the physical pairing instructions. No pairing request starts until you submit that next screen.\n\nThe existing setup and token stay unchanged until a fresh authenticated read verifies the same appliance identity.",
+        "data": {
+          "token": "Replacement device token (optional)"
+        }
+      },
       "pair": {
         "title": "Press the button on the appliance",
         "description": "Home Assistant will ask {host} for a token and listen for its reply.\n\n**Before you continue — turn Child Lock OFF.** Samsung disables Smart Control entirely while it is engaged. The panel still beeps on every press, so a locked machine looks exactly like a working one that is ignoring you.\n\nSubmit below, then within three minutes press **Smart Control** on the appliance once.\n\nOn some washers that button must first be *held* for about three seconds to light its indicator. Do not keep holding — if `AP` appears on the display it has entered onboarding mode and left your Wi‑Fi; release and let it rejoin."
@@ -23,7 +30,10 @@
       "pairing_failed": "No token arrived. The confirmation button was not pressed while a pairing window was open, or Child Lock is still engaged."
     },
     "abort": {
-      "already_configured": "This appliance is already set up."
+      "already_configured": "This appliance is already set up.",
+      "reauth_successful": "The existing appliance has been reauthenticated.",
+      "wrong_device": "The responding appliance has a different identity. The existing setup and token were not changed.",
+      "cannot_verify_identity": "The appliance did not provide the stable identity needed to verify this existing setup. The token was not changed."
     }
   },
   "options": {
