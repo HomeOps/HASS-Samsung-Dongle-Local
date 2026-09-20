@@ -49,7 +49,12 @@ async def test_two_devices_stable_identity_and_sparse_fields(hass, mock_client):
             "sensor", DOMAIN, f"{uuid}_remaining_time"
         )
         assert hass.states.get(entity).state == minutes
-        assert dr.async_get(hass).async_get_device(identifiers={(DOMAIN, uuid)})
+        assert any(
+            (DOMAIN, uuid) in device.identifiers
+            for device in dr.async_entries_for_config_entry(
+                dr.async_get(hass), entry.entry_id
+            )
+        )
     assert (
         registry.async_get_entity_id("sensor", DOMAIN, f"{UPPER_UUID}_dry_level")
         is None

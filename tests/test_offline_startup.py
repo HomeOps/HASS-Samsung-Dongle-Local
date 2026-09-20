@@ -65,6 +65,15 @@ def _registered_entities(hass, entry):
     }
 
 
+def _registered_device_ids(hass, entry):
+    return {
+        uuid: device.id
+        for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        for domain, uuid in device.identifiers
+        if domain == DOMAIN
+    }
+
+
 def _legacy_registry(hass, entry, *, upper_url=None):
     """Seed only identities and actual old registry fields, without live values."""
     devices = dr.async_get(hass)
@@ -127,10 +136,8 @@ async def test_saved_discovery_loads_unavailable_and_recovers_same_entities(
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     ids = _registered_entities(hass, entry)
-    device_ids = {
-        uuid: dr.async_get(hass).async_get_device(identifiers={(DOMAIN, uuid)}).id
-        for uuid in (DRYER_UUID, UPPER_UUID)
-    }
+    device_ids = _registered_device_ids(hass, entry)
+    assert set(device_ids) == {DRYER_UUID, UPPER_UUID}
 
     stored = hass_storage[f"{DOMAIN}.{entry.entry_id}.catalog"]["data"]
     assert set(stored) == {"0", "1"}
@@ -189,11 +196,7 @@ async def test_saved_discovery_loads_unavailable_and_recovers_same_entities(
     assert hass.states.get(ids[f"{UPPER_UUID}_remaining_time"]).state == "50"
     assert hass.states.get(ids[f"{DRYER_UUID}_remote_control"]).state == "unknown"
     assert coordinator.configuration == {"0": {}, "1": {}}
-    for uuid, device_id in device_ids.items():
-        assert (
-            dr.async_get(hass).async_get_device(identifiers={(DOMAIN, uuid)}).id
-            == device_id
-        )
+    assert _registered_device_ids(hass, entry) == device_ids
     with pytest.raises(HomeAssistantError):
         await coordinator.async_control("0", "Run")
 

@@ -216,8 +216,11 @@ async def test_single_device(hass: HomeAssistant, mock_client) -> None:
     entry = await _setup(hass, WASHER_HOST, WASHER_UUID, WASHER_TOKEN)
     dev_reg = dr.async_get(hass)
 
-    device = dev_reg.async_get_device(identifiers={(DOMAIN, WASHER_UUID)})
-    assert device is not None
+    [device] = [
+        device
+        for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
+        if (DOMAIN, WASHER_UUID) in device.identifiers
+    ]
     assert device.manufacturer == "Samsung Electronics"
     assert device.model == "DONGLE_WF7500"  # the "|00185441|" tail is stripped
 
