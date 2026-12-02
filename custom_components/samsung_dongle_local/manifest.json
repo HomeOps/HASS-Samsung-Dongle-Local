@@ -1,6 +1,6 @@
 {
   "domain": "samsung_dongle_local",
-  "name": "Samsung Dongle (Local)",
+  "name": "Samsung Local (legacy appliances)",
   "codeowners": [
     "@ocalvo",
     "@carlhye"

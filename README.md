@@ -1,8 +1,15 @@
-# Samsung Dongle (Local)
+# Samsung Local (legacy appliances)
 
-Local, no-cloud Home Assistant / HACS integration for **older Samsung appliances fitted with a
-`DONGLE_` Wi-Fi module** — the pre-RT-OCF generation (roughly 2016–2018) that speaks a
-certificate-authenticated REST API on TCP **8888**.
+<p><img src="brand/logo.png" alt="Samsung Local — legacy appliances · local control over port 8888" height="72"></p>
+
+> ⚠️ **Modern appliance? [Use LocalThings instead](https://github.com/mbillow/localthings).** This
+> integration is **only for older Samsung gear that LocalThings can't reach** — if your appliance
+> already works in LocalThings, you do not need this one. Not sure which you have? See
+> [Which integration do I need?](#which-integration-do-i-need) right below.
+
+Local, no-cloud Home Assistant / HACS integration for **older Samsung appliances that can't use
+LocalThings** — the pre-RT-OCF generation, whether via a plug-in `DONGLE_` Wi-Fi module or built-in
+Wi-Fi like the NV9900J oven, speaking the certificate-authenticated REST API on TCP **8888**.
 
 No SmartThings account, no Samsung servers, no API fees. The appliances work with their internet
 access removed entirely.
@@ -10,11 +17,6 @@ access removed entirely.
 > **Fork.** This is a fork of [HomeOps/HASS-Samsung-Dongle-Local](https://github.com/HomeOps/HASS-Samsung-Dongle-Local)
 > (by [@ocalvo](https://github.com/ocalvo)) that adds **oven support**, tested against a live
 > Samsung NV9900J. Everything else is upstream's work. Washer/dryer behaviour is unchanged.
-
-> **Not the same as [LocalThings](https://github.com/mbillow/localthings).** That integration
-> covers *newer* Samsung appliances speaking CoAP over DTLS on UDP 49152–49160. This one covers the
-> older hardware those projects explicitly exclude. The two are complementary — see
-> [Which integration do I need?](#which-integration-do-i-need) below.
 
 ## Which integration do I need?
 
@@ -69,7 +71,7 @@ surface whatever they expose without code changes. Ovens expose their own blocks
 HACS → ⋮ → Custom repositories → add this repo as an **Integration**, install, restart Home
 Assistant. Or copy `custom_components/samsung_dongle_local/` into your config directory.
 
-Then **Settings → Devices & Services → Add Integration → Samsung Dongle (Local)**.
+Then **Settings → Devices & Services → Add Integration → Samsung Local (legacy appliances)**.
 
 ## Setup
 
@@ -317,7 +319,7 @@ token in particular is the real access key.
 
 ### 6. Hand it to Home Assistant
 
-**Settings → Devices & Services → Add Integration → Samsung Dongle (Local)**, then enter the IP, the
+**Settings → Devices & Services → Add Integration → Samsung Local (legacy appliances)**, then enter the IP, the
 certificate and key (first appliance only — later ones reuse them), and the token. Leave the token
 blank to pair in-flow instead.
 

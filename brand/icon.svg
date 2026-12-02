@@ -1,0 +1,14 @@
+<svg width="300" height="300" viewBox="0 0 300 300" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>Samsung Local icon</title>
+<desc>A teal rounded-square tile with a white appliance door ring enclosing a small house.</desc>
+
+<rect x="0" y="0" width="300" height="300" rx="66" fill="#107C8B"/>
+
+<circle cx="150" cy="150" r="118" fill="#FFFFFF"/>
+<circle cx="150" cy="150" r="88" fill="#0A5A66"/>
+<circle cx="150" cy="150" r="88" fill="none" stroke="#FFFFFF" stroke-width="3" opacity="0.3"/>
+
+<polygon points="150,106 100,156 200,156" fill="#FFFFFF"/>
+<rect x="112" y="156" width="76" height="52" rx="6" fill="#FFFFFF"/>
+<rect x="138" y="174" width="24" height="34" rx="4" fill="#0A5A66"/>
+</svg>
