@@ -91,13 +91,70 @@
           "extra_low": "Extra low",
           "extra_hot": "Extra hot"
         }
+      },
+      "operation_time": { "name": "Operation time" },
+      "temperature": { "name": "Temperature" },
+      "target_temperature": { "name": "Target temperature" },
+      "probe_temperature": { "name": "Probe temperature" },
+      "probe_target_temperature": { "name": "Probe target temperature" },
+      "cooking_state": { "name": "Cooking state" },
+      "power_level": {
+        "name": "Power level",
+        "state": {
+          "0": "Off",
+          "1": "Low",
+          "2": "Medium",
+          "3": "High"
+        }
+      },
+      "steam_level": {
+        "name": "Steam level",
+        "state": {
+          "0": "Off",
+          "1": "Low",
+          "2": "Medium",
+          "3": "High"
+        }
+      },
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "auto_cook": "Auto cook",
+          "convection": "Convection",
+          "conventional": "Conventional",
+          "large_grill": "Large grill",
+          "eco_grill": "Eco grill",
+          "fan_grill": "Fan grill",
+          "bottom_heat": "Bottom heat",
+          "top_heat_pluse_convection": "Top heat + convection",
+          "bottom_heat_pluse_convection": "Bottom heat + convection",
+          "eco_convection": "Eco convection",
+          "pro_roasting": "Pro roasting",
+          "intensive_cook": "Intensive cook",
+          "vapor_convection": "Steam convection",
+          "vapor_top_heat_pluse_convection": "Steam top heat + convection",
+          "vapor_bottom_heat_pluse_convection": "Steam bottom heat + convection",
+          "keep_warm": "Keep warm",
+          "plate_warm": "Plate warm",
+          "defrost": "Defrost",
+          "prove_dough": "Prove dough",
+          "pizza_cook": "Pizza",
+          "slow_cook": "Slow cook",
+          "drying": "Drying",
+          "clean_air_pyro": "Pyrolytic clean",
+          "steam_clean": "Steam clean",
+          "descale": "Descale"
+        }
       }
     },
     "binary_sensor": {
       "running": { "name": "Running" },
       "power": { "name": "Power" },
       "child_lock": { "name": "Child lock" },
-      "wrinkle_prevent": { "name": "Wrinkle prevent" }
+      "wrinkle_prevent": { "name": "Wrinkle prevent" },
+      "door": { "name": "Door" },
+      "alarm": { "name": "Alarm" },
+      "probe": { "name": "Probe" }
     }
   }
 }

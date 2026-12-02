@@ -99,6 +99,126 @@ SAMPLE_WASHER_RUNNING = {
     },
 }
 
+OVEN_HOST = "192.168.1.12"
+OVEN_UUID = "88571D38-197F-0000-0000-000000000000"
+OVEN_TOKEN = "TEST0V3N00"
+
+# Captured from a live NV9900J (firmware KS_NV9900J_EU_A1_0264). The oven uses
+# different blocks from a washer/dryer: Temperatures is a top-level list, and
+# the oven-specific fields live under ``Oven``/``Mode`` rather than ``Washer``.
+# ``Doors`` is empty while the door is shut.
+SAMPLE_OVEN = {
+    "Alarms": [],
+    "Doors": [],
+    "EnergyConsumption": {"saveLocation": "/files/energy_consumption.db"},
+    "Mode": {
+        "modes": ["Convection"],
+        "options": ["DeviceType_07A0", "Popup_Off", "meatprobe_disconnected"],
+        "supportedModes": [
+            "AutoCook",
+            "Convection",
+            "Conventional",
+            "LargeGrill",
+            "FanGrill",
+            "BottomHeat",
+            "TopHeatPluseConvection",
+            "EcoConvection",
+            "KeepWarm",
+            "Defrost",
+            "PizzaCook",
+            "SlowCook",
+            "CleanAirPyro",
+            "SteamClean",
+            "Descale",
+        ],
+    },
+    "Operation": {
+        "operationTime": "00:00:00",
+        "power": "On",
+        "remainingTime": "00:00:00",
+        "state": "Ready",
+    },
+    "Oven": {
+        "powerLevel": "0",
+        "state": "Ready",
+        "steamLevel": "0",
+        "supportedPowerLevels": ["0"],
+        "supportedSteamLevels": ["0", "1", "2", "3"],
+    },
+    "Temperatures": [{"current": 29.0, "desired": 0.0, "id": "0", "unit": "Celsius"}],
+    "connected": True,
+    "description": "Oven",
+    "id": "0",
+    "name": "Oven",
+    "type": "Oven",
+    "uuid": OVEN_UUID,
+}
+
+# The same oven mid-cycle: a Convection bake running, cavity at 107 C.
+SAMPLE_OVEN_RUNNING = {
+    **SAMPLE_OVEN,
+    "Operation": {
+        "operationTime": "00:30:00",
+        "power": "On",
+        "progressPercentage": 52,
+        "remainingTime": "00:15:00",
+        "state": "Run",
+    },
+    "Oven": {**SAMPLE_OVEN["Oven"], "state": "Cooking"},
+    "Temperatures": [{"current": 107.0, "desired": 40.0, "id": "0", "unit": "Celsius"}],
+}
+
+# The oven with its door open. The open-state shape is read tolerantly, since it
+# could not be captured on the reference unit without physical access at the time.
+SAMPLE_OVEN_DOOR_OPEN = {
+    **SAMPLE_OVEN,
+    "Doors": [{"id": "0", "state": "Open"}],
+}
+
+# The oven running a probe program (AutoCook roast), meat probe plugged in:
+# a second Temperatures entry (id "1") carries the probe's current/target core
+# temperature, and Mode.options flips to meatprobe_connected.
+SAMPLE_OVEN_PROBE = {
+    **SAMPLE_OVEN,
+    "Mode": {
+        **SAMPLE_OVEN["Mode"],
+        "modes": ["AutoCook"],
+        "options": [
+            "DeviceType_07A0",
+            "fastpreheat_off",
+            "crispy_off",
+            "meatprobe_connected",
+            "Popup_Off",
+        ],
+    },
+    "Oven": {**SAMPLE_OVEN["Oven"], "state": "Cooking"},
+    "Operation": {
+        "operationTime": "02:50:00",
+        "power": "On",
+        "progressPercentage": 1,
+        "remainingTime": "02:47:00",
+        "state": "Run",
+    },
+    "Temperatures": [
+        {"current": 86.0, "desired": 40.0, "id": "0", "unit": "Celsius"},
+        {"current": 26.0, "desired": 55.0, "id": "1", "unit": "Celsius"},
+    ],
+}
+
+SAMPLE_OVEN_INFORMATION = {
+    "Versions": [
+        {
+            "id": "0",
+            "newVersionAvailable": False,
+            "number": "KS_NV9900J_EU_A1_0264",
+            "type": "Software",
+        },
+    ],
+    "description": "Oven0",
+    "manufacturer": "Samsung Electronics",
+    "modelID": "NV9900J",
+}
+
 SAMPLE_INFORMATION = {
     "Versions": [
         {"id": "0", "newVersionAvailable": False, "number": "01764A200317", "type": "Software"},

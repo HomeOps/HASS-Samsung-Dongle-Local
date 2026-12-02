@@ -20,7 +20,15 @@ from .const import (
     DRYER_TOKEN,
     DRYER_UUID,
     KEY_PEM,
+    OVEN_HOST,
+    OVEN_TOKEN,
+    OVEN_UUID,
     SAMPLE_DRYER,
+    SAMPLE_OVEN,
+    SAMPLE_OVEN_DOOR_OPEN,
+    SAMPLE_OVEN_INFORMATION,
+    SAMPLE_OVEN_PROBE,
+    SAMPLE_OVEN_RUNNING,
     SAMPLE_WASHER,
     SAMPLE_WASHER_RUNNING,
     WASHER_HOST,
@@ -91,6 +99,149 @@ async def test_dryer_entities(hass: HomeAssistant, mock_client) -> None:
     assert hass.states.get(wrinkle).state == "off"
 
     assert ent_reg.async_get_entity_id("sensor", DOMAIN, f"{DRYER_UUID}_soil_level") is None
+
+
+async def test_oven_temperature(hass: HomeAssistant, mock_client) -> None:
+    """The oven surfaces its live cavity temperature.
+
+    ``Temperatures`` is a top-level list, reached through the widened accessor
+    rather than the washer/dryer ``Operation``/``Washer`` blocks.
+    """
+    mock_client.get_device.return_value = SAMPLE_OVEN_RUNNING
+    mock_client.get_information.return_value = SAMPLE_OVEN_INFORMATION
+    await _setup(hass, OVEN_HOST, OVEN_UUID, OVEN_TOKEN)
+    ent_reg = er.async_get(hass)
+
+    temp_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_temperature")
+    assert temp_id is not None
+    temp = hass.states.get(temp_id)
+    assert temp.state == "107.0"
+    assert temp.attributes["device_class"] == "temperature"
+    assert temp.attributes["unit_of_measurement"] == "°C"
+
+    target_id = ent_reg.async_get_entity_id(
+        "sensor", DOMAIN, f"{OVEN_UUID}_target_temperature"
+    )
+    assert hass.states.get(target_id).state == "40.0"
+
+
+async def test_oven_mode_and_levels(hass: HomeAssistant, mock_client) -> None:
+    """The oven's mode and level enums come from its own supported* lists."""
+    mock_client.get_device.return_value = SAMPLE_OVEN_RUNNING
+    mock_client.get_information.return_value = SAMPLE_OVEN_INFORMATION
+    await _setup(hass, OVEN_HOST, OVEN_UUID, OVEN_TOKEN)
+    ent_reg = er.async_get(hass)
+
+    mode_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_mode")
+    mode = hass.states.get(mode_id)
+    assert mode.state == "convection"
+    assert mode.attributes["device_class"] == "enum"
+    # Slugified from the appliance's supportedModes, incl. Samsung's "Pluse".
+    assert "top_heat_pluse_convection" in mode.attributes["options"]
+
+    steam_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_steam_level")
+    assert hass.states.get(steam_id).attributes["options"] == ["0", "1", "2", "3"]
+
+    # operation_time (total selected duration) is an oven field, in minutes.
+    optime_id = ent_reg.async_get_entity_id(
+        "sensor", DOMAIN, f"{OVEN_UUID}_operation_time"
+    )
+    assert hass.states.get(optime_id).state == "30"
+
+    # cooking_state is the oven's own phase, distinct from Operation.state.
+    cook_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_cooking_state")
+    assert hass.states.get(cook_id).state == "Cooking"
+    state_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_state")
+    assert hass.states.get(state_id).state == "Run"
+
+    # Washer/dryer fields must not be invented for an oven.
+    assert ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_soil_level") is None
+    assert ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_dry_level") is None
+
+
+async def test_oven_door_and_alarm(hass: HomeAssistant, mock_client) -> None:
+    """Door is off when ``Doors`` is empty and on when an entry reads open."""
+    mock_client.get_device.return_value = SAMPLE_OVEN
+    mock_client.get_information.return_value = SAMPLE_OVEN_INFORMATION
+    await _setup(hass, OVEN_HOST, OVEN_UUID, OVEN_TOKEN)
+    ent_reg = er.async_get(hass)
+
+    door_id = ent_reg.async_get_entity_id("binary_sensor", DOMAIN, f"{OVEN_UUID}_door")
+    assert hass.states.get(door_id).state == "off"
+    alarm_id = ent_reg.async_get_entity_id("binary_sensor", DOMAIN, f"{OVEN_UUID}_alarm")
+    assert hass.states.get(alarm_id).state == "off"
+
+    mock_client.get_device.return_value = SAMPLE_OVEN_DOOR_OPEN
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(door_id).state == "on"
+
+
+async def test_oven_probe(hass: HomeAssistant, mock_client) -> None:
+    """The meat probe surfaces only once the oven reports it connected.
+
+    Disconnected: the `probe` connectivity sensor reads off and no probe
+    temperature exists. Connected: the sensor flips on and the probe's
+    current/target core temperature appear from the second Temperatures entry.
+    """
+    mock_client.get_device.return_value = SAMPLE_OVEN
+    mock_client.get_information.return_value = SAMPLE_OVEN_INFORMATION
+    await _setup(hass, OVEN_HOST, OVEN_UUID, OVEN_TOKEN)
+    ent_reg = er.async_get(hass)
+
+    probe = ent_reg.async_get_entity_id("binary_sensor", DOMAIN, f"{OVEN_UUID}_probe")
+    assert probe is not None
+    assert hass.states.get(probe).state == "off"
+    assert (
+        ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_probe_temperature")
+        is None
+    )
+
+    mock_client.get_device.return_value = SAMPLE_OVEN_PROBE
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(probe).state == "on"
+    pt = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_probe_temperature")
+    assert hass.states.get(pt).state == "26.0"
+    ptt = ent_reg.async_get_entity_id(
+        "sensor", DOMAIN, f"{OVEN_UUID}_probe_target_temperature"
+    )
+    assert hass.states.get(ptt).state == "55.0"
+
+
+async def test_oven_running_derived(hass: HomeAssistant, mock_client) -> None:
+    """`running` is off for an idle oven and on mid-bake."""
+    mock_client.get_device.return_value = SAMPLE_OVEN
+    mock_client.get_information.return_value = SAMPLE_OVEN_INFORMATION
+    await _setup(hass, OVEN_HOST, OVEN_UUID, OVEN_TOKEN)
+    ent_reg = er.async_get(hass)
+    running = ent_reg.async_get_entity_id("binary_sensor", DOMAIN, f"{OVEN_UUID}_running")
+    assert hass.states.get(running).state == "off"
+
+    mock_client.get_device.return_value = SAMPLE_OVEN_RUNNING
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(running).state == "on"
+
+
+async def test_oven_device_info(hass: HomeAssistant, mock_client) -> None:
+    """The oven registers as one device carrying its model and firmware."""
+    mock_client.get_device.return_value = SAMPLE_OVEN
+    mock_client.get_information.return_value = SAMPLE_OVEN_INFORMATION
+    entry = await _setup(hass, OVEN_HOST, OVEN_UUID, OVEN_TOKEN)
+    dev_reg = dr.async_get(hass)
+
+    device = dev_reg.async_get_device(identifiers={(DOMAIN, OVEN_UUID)})
+    assert device is not None
+    assert device.model == "NV9900J"
+    assert device.sw_version == "KS_NV9900J_EU_A1_0264"
+
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    assert len({e.device_id for e in entities}) == 1
 
 
 async def test_running_derived_from_state_and_progress(

@@ -7,6 +7,10 @@ certificate-authenticated REST API on TCP **8888**.
 No SmartThings account, no Samsung servers, no API fees. The appliances work with their internet
 access removed entirely.
 
+> **Fork.** This is a fork of [HomeOps/HASS-Samsung-Dongle-Local](https://github.com/HomeOps/HASS-Samsung-Dongle-Local)
+> (by [@ocalvo](https://github.com/ocalvo)) that adds **oven support**, tested against a live
+> Samsung NV9900J. Everything else is upstream's work. Washer/dryer behaviour is unchanged.
+
 > **Not the same as [LocalThings](https://github.com/mbillow/localthings).** That integration
 > covers *newer* Samsung appliances speaking CoAP over DTLS on UDP 49152–49160. This one covers the
 > older hardware those projects explicitly exclude. The two are complementary — see
@@ -25,6 +29,13 @@ nmap -Pn -sU -p 49152-49160 <ip> # UDP (needs root)
 |---|---|
 | **8888/tcp open**, no DTLS ports | **This integration** |
 | 8888 closed, **49153–49155 responding** | [LocalThings](https://github.com/mbillow/localthings) |
+
+**If LocalThings just times out with no error, that is the tell.** LocalThings speaks CoAP over
+DTLS; on this older generation those UDP ports are closed (a DTLS packet gets an ICMP
+port-unreachable), so the add silently hangs rather than failing cleanly. A device that times out in
+LocalThings but has **8888 open** is this generation — use this integration. This is the exact dead
+end this project exists to solve: an older Samsung "smart" appliance that no local integration would
+talk to.
 
 A quicker tell: read the TLS certificate on 8888. If it says `CN=DA_SET, O=Samsung Electronics`,
 you are in the right place.
@@ -45,10 +56,13 @@ Confirmed working:
 |---|---|---|
 | Washer | `WF50K7500AV` (`DONGLE_WF7500`) | state, progress, remaining time, soil level, spin level, water temperature, child lock |
 | Dryer | `DV50K7500E` (`DONGLE_DV50K7500Ex`) | state, progress, remaining time, dry level, dry time, wrinkle prevent, child lock |
+| Oven | `NV9900J` (firmware `KS_NV9900J_EU_A1_0264`) | cavity temperature, target temperature, meat-probe temperature + target + connected, mode (+ full list), cooking state, operation time, remaining time, power/steam level, running, power, door, alarm |
 
 The payload schema is shared across appliance types, and entities are created from the fields your
-appliance actually reports — so ovens, fridges and air conditioners on the same firmware family
-should surface whatever they expose without code changes. Reports of other models are welcome.
+appliance actually reports — so fridges and air conditioners on the same firmware family should
+surface whatever they expose without code changes. Ovens expose their own blocks
+(`Temperatures`, `Mode`, `Oven`, `Doors`, `Alarms`) and are mapped explicitly — see
+[Ovens](#ovens) below. Reports of other models are welcome.
 
 ## Installation
 
@@ -122,17 +136,47 @@ Paste the result into the **Device token** field and the config flow skips pairi
 
 Created only when the appliance reports the underlying field.
 
-**Sensors** — state, progress, progress percentage, remaining time, dry level, dry time,
-soil level, spin level, water temperature
+**Sensors** — state, progress, progress percentage, remaining time, operation time, dry level,
+dry time, soil level, spin level, water temperature, temperature, target temperature, probe
+temperature, probe target temperature, mode, cooking state, power level, steam level
 
-**Binary sensors** — running, power, child lock, wrinkle prevent
+**Binary sensors** — running, power, child lock, wrinkle prevent, door, alarm, probe
 
 `Running` is derived from `state` *and* `progress` together, because neither is reliable alone:
 `progress` reads `None` both while idle and briefly at cycle start, and `state` reads `Ready` on an
 idle machine that merely has a cycle selected.
 
 `Remaining time` while idle is the **estimate for the selected cycle**, not a countdown. It only
-counts down once a cycle is running.
+counts down once a cycle is running. `Operation time` is the total duration selected for the cycle.
+
+### Ovens
+
+Ovens report different blocks from a washer/dryer, so they are mapped explicitly rather than falling
+out of the shared `Washer` block:
+
+- **Temperature** / **Target temperature** come from the top-level `Temperatures` list (`current`
+  and `desired`, in °C). Only the first (cavity) reading is surfaced today; a meat probe, where
+  fitted, would appear as a further list entry and is not split out yet.
+- **Mode** is an enum whose options are the oven's own `supportedModes` (Convection, Pyrolytic
+  clean, Steam convection, …). **Cooking state** is the oven's own phase (`Ready`/`Cooking`),
+  distinct from the machine-level **State** (`Ready`/`Run`).
+- **Power level** and **Steam level** are enums from the oven's `supportedPowerLevels` /
+  `supportedSteamLevels`.
+- **Meat probe**: a `Probe` connectivity sensor tracks the `meatprobe_connected` /
+  `meatprobe_disconnected` flag in `Mode.options` (hardware detection of the cavity jack). When a
+  probe is connected the oven adds a second `Temperatures` entry (`id` `"1"`), surfaced as **Probe
+  temperature** (the food's core temperature) and **Probe target temperature** (what the program is
+  cooking to). Both stay absent until a probe is plugged in. Verified live against an NV9900J roast
+  program.
+- **Door** reads the top-level `Doors` list: empty means shut. The open-state shape is read
+  tolerantly (an entry whose state reads open-ish counts as open) — confirmed shut, best-effort for
+  the open reading. **Alarm** (a problem sensor) is on whenever the `Alarms` list is non-empty.
+
+Reference unit: a **Samsung NV9900J** built-in oven, firmware `KS_NV9900J_EU_A1_0264`, reporting
+`modelID NV9900J` / `CN=DA_SET, oven15k@samsung.com` — the `15_OVEN` (pre-RT-OCF) platform. This is
+exactly the hardware stranded by Samsung's **SmartThings cloud API becoming paid on 2026-12-15**:
+the cloud `smartthings` integration stops, but the local 8888 API keeps working with no account at
+all.
 
 ## How the protocol works
 
@@ -166,6 +210,91 @@ The client is hand-rolled rather than aiohttp, for three reasons:
 A pairing request stays pending for about **63 seconds** then expires, and only one POST per window
 is meaningful — a second POST while one is pending returns `403` and tells you nothing.
 
+## Talking to a device from scratch
+
+**This is the full method, step by step** — what to do when you have an older Samsung appliance that
+LocalThings will not talk to. The config flow automates most of it, but the walkthrough below is the
+whole path done by hand, so you can see exactly what happens, confirm a device, debug, or pair from a
+host other than Home Assistant. It needs only `curl` and `openssl`. Replace `<ip>` with the
+appliance's address throughout.
+
+### 1. Confirm it is the 8888 generation
+
+```bash
+nmap -Pn -p 8888 <ip>      # expect 8888/tcp open
+openssl s_client -tls1 -cipher 'ALL:@SECLEVEL=0' -connect <ip>:8888 </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject
+```
+
+A subject of `CN=DA_SET, O=Samsung Electronics` (ovens report `emailAddress=oven15k@samsung.com`)
+confirms the pre-RT-OCF API. If 8888 is closed and UDP 49152–49160 answers instead, this is the
+newer CoAP-DTLS generation — use [LocalThings](https://github.com/mbillow/localthings).
+
+### 2. Get the AC14K_M certificate and key
+
+This is Samsung's **public client CA**, identical in every SmartThings install (`CN=AC14K_M`). It is
+not shipped here by choice, but it is not a secret — it has circulated for years. Two ways to obtain
+`cert.pem` (the certificate chain) and `key.pem` (the private key):
+
+- Extract it from a SmartThings client with the SmartThings-Local project's
+  [`setup_cert.py`](https://github.com/QuiteYellow/SmartThings-Local/blob/main/setup_cert.py).
+- Or take the published PEM from the Samsung air-conditioner community, e.g.
+  [`samsung-aircon-8888-get-token`](https://github.com/hmmferreira/samsung-aircon-8888-get-token)
+  (ships the `AC14K_M` chain and key as a single PEM — split it into `cert.pem` / `key.pem`).
+
+### 3. Open the channel (no token yet)
+
+```bash
+curl --tlsv1.0 --tls-max 1.0 --cert cert.pem --key key.pem -k https://<ip>:8888/devices
+```
+
+A `401 {"errorDescription":"Token is not valid"}` is **success**: the certificate opened the channel
+and the REST endpoint answered — only the per-device token is missing. A `400 No required SSL
+certificate was sent` means the client certificate did not load. (On some systems `curl` must be
+linked against an OpenSSL that still allows TLS 1.0; macOS and most distros are fine with the flags
+above.)
+
+### 4. Pair to get the token (physical button)
+
+The token is issued only after someone presses a button on the appliance, and it is delivered by a
+**callback** — the appliance connects back to whatever `ip:port` you advertise, on TCP **8889**.
+
+- **Turn Child Lock OFF first** — it disables Smart Control entirely, and the panel still beeps on
+  every press, so a locked appliance looks exactly like a working one ignoring you.
+- Easiest path: the Home Assistant config flow (enter IP + cert, leave the token blank, submit, then
+  press **Smart Control** on the appliance within ~3 minutes).
+- Standalone: `python tools/get_token.py --host <ip> --cert cert.pem --key key.pem --verify`.
+
+Unlike the steps above, pairing is **not** a `curl` one-liner, and cannot be: it needs a TLS 1.0
+*listener* on 8889 to catch the appliance's callback, plus the tolerant HTTP parser that survives the
+malformed `X-API-Version :` header. `tools/get_token.py` is that logic (it imports the integration's
+own `api.py`, so there is one implementation, not two that drift). It probes first, auto-detects the
+callback interface, waits for the button, and prints the token (`--verify` then reads back state).
+
+The appliance must be able to **reach the listener host on 8889**. On a segmented network (e.g. the
+appliance on an IoT VLAN, Home Assistant elsewhere) that reverse connection is a *new* inbound
+connection, not an established reply, so the VLAN firewall will drop it. Either run the listener on
+the appliance's VLAN, or open a **temporary** rule `<ip> → <listener>:8889` for the ~2-minute pairing
+window and remove it afterwards — the token is portable, so once captured it works from Home
+Assistant on its normal VLAN with no further callback. The reference NV9900J was paired exactly this
+way: a short-lived firewall rule to a laptop on the appliance VLAN, token captured, rule removed.
+
+### 5. Read live state with the token
+
+```bash
+curl --tlsv1.0 --tls-max 1.0 --cert cert.pem --key key.pem \
+  -H "Authorization: Bearer <token>" -k https://<ip>:8888/devices/0
+```
+
+Returns the full device payload. Treat `cert.pem`, `key.pem` and the token as credentials — the
+token in particular is the real access key.
+
+### 6. Hand it to Home Assistant
+
+**Settings → Devices & Services → Add Integration → Samsung Dongle (Local)**, then enter the IP, the
+certificate and key (first appliance only — later ones reuse them), and the token. Leave the token
+blank to pair in-flow instead.
+
 ## Limitations
 
 - **Read-only.** The API exposes `supported*` value lists implying writes are possible, but no
@@ -183,7 +312,8 @@ out by the Samsung air-conditioner community long before this integration existe
 [samsung-appliance-token](https://github.com/brayStorm/samsung-appliance-token) and
 [samsung-aircon-8888-get-token](https://github.com/hmmferreira/samsung-aircon-8888-get-token).
 This project applies that protocol to laundry appliances, which nothing else covered, and folds the
-pairing dance into a config flow.
+pairing dance into a config flow. Oven support was added in this fork against a live NV9900J, for
+owners hit by the 2026-12-15 SmartThings cloud cutoff.
 
 ## License
 

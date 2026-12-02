@@ -27,6 +27,33 @@
       },
       "water_temperature": {
         "default": "mdi:thermometer-water"
+      },
+      "operation_time": {
+        "default": "mdi:timer"
+      },
+      "temperature": {
+        "default": "mdi:thermometer"
+      },
+      "target_temperature": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "probe_temperature": {
+        "default": "mdi:thermometer-probe"
+      },
+      "probe_target_temperature": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "mode": {
+        "default": "mdi:toaster-oven"
+      },
+      "cooking_state": {
+        "default": "mdi:stove"
+      },
+      "power_level": {
+        "default": "mdi:gauge"
+      },
+      "steam_level": {
+        "default": "mdi:pot-steam"
       }
     },
     "binary_sensor": {
@@ -52,6 +79,24 @@
         "default": "mdi:tshirt-crew-outline",
         "state": {
           "on": "mdi:tshirt-crew"
+        }
+      },
+      "door": {
+        "default": "mdi:door-closed",
+        "state": {
+          "on": "mdi:door-open"
+        }
+      },
+      "alarm": {
+        "default": "mdi:bell-outline",
+        "state": {
+          "on": "mdi:bell-alert"
+        }
+      },
+      "probe": {
+        "default": "mdi:thermometer-probe-off",
+        "state": {
+          "on": "mdi:thermometer-probe"
         }
       }
     }
