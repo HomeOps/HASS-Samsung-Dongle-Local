@@ -18,7 +18,7 @@ from homeassistant.const import PERCENTAGE, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import DOMAIN, IDLE_STATES
 from .coordinator import DongleCoordinator
 from .entity import DongleEntity, parse_hhmmss
 
@@ -91,6 +91,17 @@ def _mode_current(_operation: dict, _appliance: dict, device: dict) -> Any:
     """The active mode -- the first entry of ``Mode.modes``."""
     modes = (device.get("Mode") or {}).get("modes") or []
     return modes[0] if modes else None
+
+
+def _is_cooking(device: dict[str, Any]) -> bool:
+    """True while a cycle is actually running, not merely selected.
+
+    The oven keeps the last program's recipe code and setpoints sticky after a
+    cycle is stopped (state returns to ``Ready`` but ``recipe``/``desired`` keep
+    their last values), so values that only make sense mid-cycle are blanked
+    when idle rather than reading as a program still in progress.
+    """
+    return (device.get("Operation") or {}).get("state") not in IDLE_STATES
 
 
 def _probe_temperature(device: dict[str, Any]) -> dict[str, Any]:
@@ -231,8 +242,11 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         translation_key="probe_target_temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        # The target core temperature the program is cooking the food to.
-        value_fn=lambda _op, _a, d: _probe_temperature(d).get("desired"),
+        # The target core temperature the program is cooking the food to. Only
+        # while actually cooking -- the setpoint stays sticky after a stop.
+        value_fn=lambda _op, _a, d: (
+            _probe_temperature(d).get("desired") if _is_cooking(d) else None
+        ),
         exists_fn=lambda _op, _a, d: "desired" in _probe_temperature(d),
     ),
     DongleSensorDescription(
@@ -280,10 +294,12 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         translation_key="recipe",
         # The auto-cook program the oven is running, as Samsung's own recipe
         # code (e.g. "46.1.5" = "Flæskesteg med sprøde svær", "40.1.3" = roast
-        # beef). The payload carries the code, not a dish name. Created for any
-        # oven; it reads the active code during an auto program and is empty
-        # otherwise.
-        value_fn=lambda _op, _a, d: (d.get("Oven") or {}).get("recipe"),
+        # beef). The payload carries the code, not a dish name. Only while a
+        # program is actually running -- the oven keeps the last code sticky
+        # after a stop, which would otherwise read as a program still selected.
+        value_fn=lambda _op, _a, d: (
+            (d.get("Oven") or {}).get("recipe") if _is_cooking(d) else None
+        ),
         exists_fn=lambda _op, _a, d: bool(d.get("Oven")),
     ),
 )

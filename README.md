@@ -166,11 +166,19 @@ out of the shared `Washer` block:
   `meatprobe_disconnected` flag in `Mode.options` (hardware detection of the cavity jack). When a
   probe is connected the oven adds a second `Temperatures` entry (`id` `"1"`), surfaced as **Probe
   temperature** (the food's core temperature) and **Probe target temperature** (what the program is
-  cooking to). Both stay absent until a probe is plugged in. Verified live against an NV9900J roast
-  program.
-- **Door** reads the top-level `Doors` list: empty means shut. The open-state shape is read
-  tolerantly (an entry whose state reads open-ish counts as open) — confirmed shut, best-effort for
-  the open reading. **Alarm** (a problem sensor) is on whenever the `Alarms` list is non-empty.
+  cooking to). Both stay absent until a probe is plugged in, and the recipe and probe target read
+  only while a cycle is running (the oven keeps the last values sticky after a stop). Verified live
+  against an NV9900J roast program.
+
+  Note: the oven updates the **probe target** a beat late — for the first minute or two of a program
+  the API can still report the *previous* program's target before it syncs the new one, so the
+  sensor may briefly show a stale value at the start of a cook.
+- **Door** reads the top-level `Doors` list, and is created **only when the appliance actually
+  reports a door entry**. The NV9900J never populates `Doors` — a full-payload diff across an
+  open/close showed it stays empty with the door wide open — so no door sensor is created for it (a
+  sensor stuck reading "closed" would mislead). On an appliance that does report door state, the
+  sensor is created and reads it tolerantly (an entry whose state reads open-ish counts as open).
+  **Alarm** (a problem sensor) is on whenever the `Alarms` list is non-empty.
 
 Reference unit: a **Samsung NV9900J** built-in oven, firmware `KS_NV9900J_EU_A1_0264`, reporting
 `modelID NV9900J` / `CN=DA_SET, oven15k@samsung.com` — the `15_OVEN` (pre-RT-OCF) platform. This is

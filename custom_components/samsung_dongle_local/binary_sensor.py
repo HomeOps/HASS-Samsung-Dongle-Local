@@ -56,11 +56,12 @@ def _door_open(
 ) -> bool | None:
     """Whether an oven door is open.
 
-    ``Doors`` is a top-level list. On the NV9900J it is empty while the door is
-    shut (verified). The open-state shape is read tolerantly: an entry whose
-    state reads open-ish counts as open, an explicit closed state as closed, and
-    a non-empty list of unrecognised shape is treated as open rather than
-    silently reading shut.
+    ``Doors`` is a top-level list. The NV9900J never populates it — it stays
+    empty whether the door is open or shut (confirmed by a full-payload diff
+    across an open/close), so the door sensor is not created for it (see
+    ``exists_fn``). This reads tolerantly for any appliance that *does* report
+    door entries: a state that reads open-ish counts as open, an explicit closed
+    state as closed, and a non-empty list of unrecognised shape as open.
     """
     doors = device.get("Doors")
     if not doors:
@@ -126,7 +127,12 @@ BINARY_SENSORS: tuple[DongleBinarySensorDescription, ...] = (
         translation_key="door",
         device_class=BinarySensorDeviceClass.DOOR,
         value_fn=_door_open,
-        exists_fn=lambda _op, _a, d: "Doors" in d,
+        # Only when the appliance actually reports a door entry. The Doors list
+        # exists but stays empty on the NV9900J even with the door open, so a
+        # sensor keyed on mere presence would be stuck reading "closed" and
+        # mislead. Requiring a non-empty list suppresses it there while still
+        # creating it for any appliance that reports real door state.
+        exists_fn=lambda _op, _a, d: bool(d.get("Doors")),
     ),
     DongleBinarySensorDescription(
         key="alarm",
