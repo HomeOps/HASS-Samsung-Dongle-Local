@@ -149,6 +149,24 @@ idle machine that merely has a cycle selected.
 `Remaining time` while idle is the **estimate for the selected cycle**, not a countdown. It only
 counts down once a cycle is running. `Operation time` is the total duration selected for the cycle.
 
+### When an appliance sleeps
+
+Many of these DONGLE_ appliances power themselves off a few minutes after a cycle ends and then
+**drop off Wi-Fi entirely** — an NV9900J oven, for example, leaves the network roughly five minutes
+after a cook and does not answer again until it is switched on at the panel. Rather than flap every
+entity to `unavailable` for each of these idle spells, the integration reports the appliance as
+**off**: `Running` reads off, `State` reads its idle value, and the measurement and cycle-only
+sensors go blank (not frozen on their last reading). The entities recover to live values the moment
+the appliance answers again, with no action from you.
+
+This means an appliance that is **genuinely** unreachable — wrong IP after a DHCP change, Wi-Fi
+down, a failed dongle — also shows **off** rather than `unavailable`, exactly as one that has simply
+switched itself off. The trade-off is deliberate: for hardware that spends most of its life asleep,
+"off" is almost always the truth, and a constant `unavailable` would be noise. One exception: an
+appliance that has **never** answered since Home Assistant started (for example unreachable right
+through a restart) is not shown at all until it first responds — there is no last-known identity to
+build its entities from yet.
+
 ### Ovens
 
 Ovens report different blocks from a washer/dryer, so they are mapped explicitly rather than falling
