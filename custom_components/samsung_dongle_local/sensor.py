@@ -258,7 +258,12 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options_fn=lambda _op, _a, d: (d.get("Oven") or {}).get("supportedPowerLevels"),
         value_fn=_oven("powerLevel"),
-        exists_fn=lambda _op, _a, d: "powerLevel" in (d.get("Oven") or {}),
+        # Only when the oven actually offers a choice. A model with a single
+        # supported level (e.g. the NV9900J, which lists only "0") can never do
+        # anything but read that value, so the sensor would be pure noise.
+        exists_fn=lambda _op, _a, d: len(
+            (d.get("Oven") or {}).get("supportedPowerLevels") or []
+        ) > 1,
     ),
     DongleSensorDescription(
         key="steam_level",
@@ -266,7 +271,20 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options_fn=lambda _op, _a, d: (d.get("Oven") or {}).get("supportedSteamLevels"),
         value_fn=_oven("steamLevel"),
-        exists_fn=lambda _op, _a, d: "steamLevel" in (d.get("Oven") or {}),
+        exists_fn=lambda _op, _a, d: len(
+            (d.get("Oven") or {}).get("supportedSteamLevels") or []
+        ) > 1,
+    ),
+    DongleSensorDescription(
+        key="recipe",
+        translation_key="recipe",
+        # The auto-cook program the oven is running, as Samsung's own recipe
+        # code (e.g. "46.1.5" = "Flæskesteg med sprøde svær", "40.1.3" = roast
+        # beef). The payload carries the code, not a dish name. Created for any
+        # oven; it reads the active code during an auto program and is empty
+        # otherwise.
+        value_fn=lambda _op, _a, d: (d.get("Oven") or {}).get("recipe"),
+        exists_fn=lambda _op, _a, d: bool(d.get("Oven")),
     ),
 )
 

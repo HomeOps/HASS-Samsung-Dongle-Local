@@ -142,6 +142,12 @@ async def test_oven_mode_and_levels(hass: HomeAssistant, mock_client) -> None:
     steam_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_steam_level")
     assert hass.states.get(steam_id).attributes["options"] == ["0", "1", "2", "3"]
 
+    # power_level advertises only ["0"] on this oven -- a single-value level is
+    # noise, so the sensor is not created. steam_level (4 values) is.
+    assert (
+        ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_power_level") is None
+    )
+
     # operation_time (total selected duration) is an oven field, in minutes.
     optime_id = ent_reg.async_get_entity_id(
         "sensor", DOMAIN, f"{OVEN_UUID}_operation_time"
@@ -210,6 +216,10 @@ async def test_oven_probe(hass: HomeAssistant, mock_client) -> None:
         "sensor", DOMAIN, f"{OVEN_UUID}_probe_target_temperature"
     )
     assert hass.states.get(ptt).state == "55.0"
+
+    # The auto-cook program is surfaced as Samsung's recipe code.
+    recipe_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_recipe")
+    assert hass.states.get(recipe_id).state == "46.1.5"
 
 
 async def test_oven_running_derived(hass: HomeAssistant, mock_client) -> None:

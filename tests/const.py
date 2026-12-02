@@ -191,7 +191,7 @@ SAMPLE_OVEN_PROBE = {
             "Popup_Off",
         ],
     },
-    "Oven": {**SAMPLE_OVEN["Oven"], "state": "Cooking"},
+    "Oven": {**SAMPLE_OVEN["Oven"], "state": "Cooking", "recipe": "46.1.5"},
     "Operation": {
         "operationTime": "02:50:00",
         "power": "On",

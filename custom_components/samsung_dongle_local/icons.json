@@ -54,6 +54,9 @@
       },
       "steam_level": {
         "default": "mdi:pot-steam"
+      },
+      "recipe": {
+        "default": "mdi:chef-hat"
       }
     },
     "binary_sensor": {
