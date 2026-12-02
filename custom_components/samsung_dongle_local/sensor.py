@@ -294,12 +294,17 @@ SENSORS: tuple[DongleSensorDescription, ...] = (
         translation_key="recipe",
         # The auto-cook program the oven is running, as Samsung's own recipe
         # code (e.g. "46.1.5" = "Flæskesteg med sprøde svær", "40.1.3" = roast
-        # beef). The payload carries the code, not a dish name. Only while a
-        # program is actually running -- the oven keeps the last code sticky
-        # after a stop, which would otherwise read as a program still selected.
+        # beef). The payload carries the code, not a dish name, and only for
+        # AutoCook programs -- a manual program (Convection, Grill, …) reports
+        # no recipe. Reads the code only while a program is actually running;
+        # the oven keeps the last code sticky after a stop, which would
+        # otherwise read as a program still selected. Everything else -- idle,
+        # off, or a running program that uses no recipe -- reads "off" rather
+        # than an empty "unknown", so the sensor always has a meaningful state.
         value_fn=lambda _op, _a, d: (
             (d.get("Oven") or {}).get("recipe") if _is_cooking(d) else None
-        ),
+        )
+        or "off",
         exists_fn=lambda _op, _a, d: bool(d.get("Oven")),
     ),
 )

@@ -234,11 +234,12 @@ async def test_oven_probe(hass: HomeAssistant, mock_client) -> None:
 async def test_oven_recipe_and_target_blank_when_idle(
     hass: HomeAssistant, mock_client
 ) -> None:
-    """Recipe code and probe target are sticky on the oven -- blank them idle.
+    """Recipe code and probe target are sticky on the oven -- clear them idle.
 
     After a program is stopped the oven keeps Oven.recipe and the probe's
     desired setpoint at their last values while Operation.state returns to
-    Ready. Those should read as no active program, but the live probe
+    Ready. Those should read as no active program: the recipe falls back to
+    ``off`` (no program running), the probe target blanks, and the live probe
     temperature (a real measurement) must still show.
     """
     stopped = {
@@ -251,7 +252,7 @@ async def test_oven_recipe_and_target_blank_when_idle(
     ent_reg = er.async_get(hass)
 
     recipe_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_recipe")
-    assert hass.states.get(recipe_id).state == "unknown"
+    assert hass.states.get(recipe_id).state == "off"
     ptt_id = ent_reg.async_get_entity_id(
         "sensor", DOMAIN, f"{OVEN_UUID}_probe_target_temperature"
     )
@@ -260,6 +261,29 @@ async def test_oven_recipe_and_target_blank_when_idle(
     # The live probe reading is unaffected.
     pt_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_probe_temperature")
     assert hass.states.get(pt_id).state == "26.0"
+
+
+async def test_oven_recipe_off_for_non_recipe_program(
+    hass: HomeAssistant, mock_client
+) -> None:
+    """A running program with no recipe (Convection, Grill, …) reads ``off``.
+
+    The oven only reports a recipe code for AutoCook programs; a manual
+    program leaves Oven.recipe empty. The sensor reads ``off`` there rather
+    than an empty ``unknown`` -- the recipe code is reserved for AutoCook.
+    """
+    mock_client.get_device.return_value = SAMPLE_OVEN_RUNNING  # running Convection
+    mock_client.get_information.return_value = SAMPLE_OVEN_INFORMATION
+    await _setup(hass, OVEN_HOST, OVEN_UUID, OVEN_TOKEN)
+    ent_reg = er.async_get(hass)
+
+    recipe_id = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{OVEN_UUID}_recipe")
+    assert hass.states.get(recipe_id).state == "off"
+    # It is genuinely running, just without a recipe.
+    running_id = ent_reg.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{OVEN_UUID}_running"
+    )
+    assert hass.states.get(running_id).state == "on"
 
 
 async def test_oven_running_derived(hass: HomeAssistant, mock_client) -> None:
