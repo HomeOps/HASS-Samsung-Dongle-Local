@@ -6,10 +6,10 @@
     "@carlhye"
   ],
   "config_flow": true,
-  "documentation": "https://github.com/HomeOps/HASS-Samsung-Dongle-Local",
+  "documentation": "https://github.com/HomeOps/Samsung-Legacy-Local",
   "integration_type": "device",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/HomeOps/HASS-Samsung-Dongle-Local/issues",
+  "issue_tracker": "https://github.com/HomeOps/Samsung-Legacy-Local/issues",
   "requirements": [],
   "version": "0.2.0"
 }

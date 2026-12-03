@@ -1,4 +1,4 @@
-# HASS-Samsung-Dongle-Local — project directives
+# Samsung-Legacy-Local — project directives
 
 HACS-compatible Home Assistant integration for **older Samsung appliances fitted with a
 `DONGLE_` Wi-Fi module** (roughly 2016–2018). They expose a certificate-authenticated REST
