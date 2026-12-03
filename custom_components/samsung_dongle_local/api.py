@@ -58,6 +58,17 @@ class DongleError(Exception):
     """Any failure talking to the appliance."""
 
 
+class DongleUnreachable(DongleError):
+    """The appliance did not answer at the transport level.
+
+    A timeout or a refused/dropped connection -- distinct from the appliance
+    answering with an error status or garbage, which stays a plain
+    ``DongleError``. These DONGLE_ appliances sleep their Wi-Fi radio a few
+    minutes after they power themselves off, so an unreachable poll usually
+    means "off", not "faulty"; the coordinator treats the two differently.
+    """
+
+
 class DongleAuthError(DongleError):
     """The token was rejected, or no token was supplied."""
 
@@ -191,9 +202,9 @@ class DongleClient:
                     with contextlib.suppress(Exception):
                         await writer.wait_closed()
         except (TimeoutError, asyncio.TimeoutError) as err:
-            raise DongleError(f"timeout talking to {self._host}") from err
+            raise DongleUnreachable(f"timeout talking to {self._host}") from err
         except (OSError, ssl.SSLError) as err:
-            raise DongleError(f"connection to {self._host} failed: {err}") from err
+            raise DongleUnreachable(f"connection to {self._host} failed: {err}") from err
 
         status, headers, resp_body = _parse_http(raw)
         if status == 401:

@@ -1,0 +1,19 @@
+<svg width="680" height="380" viewBox="0 0 680 380" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>Samsung Local — legacy appliances</title>
+<desc>A teal rounded-square tile with a white appliance door ring enclosing a small house, next to a teal wordmark.</desc>
+
+<rect x="40" y="40" width="300" height="300" rx="66" fill="#107C8B"/>
+
+<circle cx="190" cy="190" r="118" fill="#FFFFFF"/>
+<circle cx="190" cy="190" r="88" fill="#0A5A66"/>
+<circle cx="190" cy="190" r="88" fill="none" stroke="#FFFFFF" stroke-width="3" opacity="0.3"/>
+
+<polygon points="190,146 140,196 240,196" fill="#FFFFFF"/>
+<rect x="152" y="196" width="76" height="52" rx="6" fill="#FFFFFF"/>
+<rect x="178" y="214" width="24" height="34" rx="4" fill="#0A5A66"/>
+
+<text x="376" y="176" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="40" font-weight="600" fill="#0E8F9E">Samsung Local</text>
+<text x="378" y="214" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="21" font-weight="500" fill="#107C8B">Home appliances, no cloud</text>
+<rect x="378" y="232" width="236" height="2" rx="1" fill="#107C8B" opacity="0.3"/>
+<text x="378" y="264" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="17" font-weight="400" fill="#5B7B80">local control · port 8888 · TLS</text>
+</svg>

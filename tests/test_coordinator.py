@@ -14,6 +14,7 @@ from custom_components.samsung_dongle_local.api import (
     DongleAuthError,
     DongleClient,
     DongleError,
+    DongleUnreachable,
 )
 from custom_components.samsung_dongle_local.const import DOMAIN
 from custom_components.samsung_dongle_local.coordinator import DongleCoordinator
@@ -59,15 +60,72 @@ async def test_auth_error_triggers_reauth(
         await coordinator._async_update_data()
 
 
-async def test_transport_error_is_update_failed(
+async def test_bad_response_is_update_failed(
     hass: HomeAssistant, mock_client, mock_ssl_contexts
 ) -> None:
-    """An unreachable appliance is a transient UpdateFailed."""
-    mock_client.get_device.side_effect = DongleError("connection refused")
+    """An appliance that answers with an error status or garbage is a
+    transient UpdateFailed -- distinct from being unreachable (see below)."""
+    mock_client.get_device.side_effect = DongleError("GET /devices/0 returned 500")
     coordinator = _coordinator(hass, mock_ssl_contexts[0])
 
     with pytest.raises(UpdateFailed):
         await coordinator._async_update_data()
+
+
+async def test_unreachable_before_first_poll_waits(
+    hass: HomeAssistant, mock_client, mock_ssl_contexts
+) -> None:
+    """With no prior poll there is no identity to build entities from, so an
+    unreachable appliance still fails (ConfigEntryNotReady via UpdateFailed)
+    rather than inventing an off device. A new appliance must be reachable."""
+    mock_client.get_device.side_effect = DongleUnreachable("timeout")
+    coordinator = _coordinator(hass, mock_ssl_contexts[0])
+
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+    assert not coordinator.asleep
+
+
+async def test_unreachable_after_known_reports_off(
+    hass: HomeAssistant, mock_client, mock_ssl_contexts
+) -> None:
+    """Once the appliance has answered, a later unreachable poll reports it
+    off instead of flapping every entity to unavailable.
+
+    These DONGLE_ appliances sleep their Wi-Fi radio minutes after powering
+    themselves off, so a poll then times out; the coordinator returns an idle
+    'off' payload that carries the appliance's identity."""
+    coordinator = _coordinator(hass, mock_ssl_contexts[0])
+    # Stand in for a first good poll having populated the cache.
+    coordinator.data = SAMPLE_WASHER
+    mock_client.get_device.side_effect = DongleUnreachable("timeout")
+
+    data = await coordinator._async_update_data()
+
+    assert coordinator.asleep
+    assert data["Operation"]["state"] == "Ready"
+    assert data["uuid"] == SAMPLE_WASHER["uuid"]
+    # No live blocks: cook/measurement sensors go blank, not stale.
+    assert "Washer" not in data and "Oven" not in data
+
+
+async def test_recovers_from_off_when_appliance_answers(
+    hass: HomeAssistant, mock_client, mock_ssl_contexts
+) -> None:
+    """When the appliance answers again the off state clears and the live
+    payload flows through."""
+    coordinator = _coordinator(hass, mock_ssl_contexts[0])
+    coordinator.data = SAMPLE_WASHER
+    mock_client.get_device.side_effect = DongleUnreachable("timeout")
+    await coordinator._async_update_data()
+    assert coordinator.asleep
+
+    mock_client.get_device.side_effect = None
+    mock_client.get_device.return_value = SAMPLE_WASHER
+    data = await coordinator._async_update_data()
+
+    assert not coordinator.asleep
+    assert data == SAMPLE_WASHER
 
 
 async def test_information_failure_is_non_fatal(

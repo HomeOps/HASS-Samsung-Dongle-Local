@@ -1,5 +1,5 @@
 {
-  "name": "Samsung Dongle (Local)",
+  "name": "Samsung Local (legacy appliances)",
   "content_in_root": false,
   "render_readme": true,
   "homeassistant": "2024.6.0"
