@@ -14,10 +14,6 @@ Wi-Fi like the NV9900J oven, speaking the certificate-authenticated REST API on 
 No SmartThings account, no Samsung servers, no API fees. The appliances work with their internet
 access removed entirely.
 
-> **Fork.** This is a fork of [HomeOps/HASS-Samsung-Dongle-Local](https://github.com/HomeOps/HASS-Samsung-Dongle-Local)
-> (by [@ocalvo](https://github.com/ocalvo)) that adds **oven support**, tested against a live
-> Samsung NV9900J. Everything else is upstream's work. Washer/dryer behaviour is unchanged.
-
 ## Which integration do I need?
 
 Scan the appliance:
@@ -340,7 +336,7 @@ out by the Samsung air-conditioner community long before this integration existe
 [samsung-appliance-token](https://github.com/brayStorm/samsung-appliance-token) and
 [samsung-aircon-8888-get-token](https://github.com/hmmferreira/samsung-aircon-8888-get-token).
 This project applies that protocol to laundry appliances, which nothing else covered, and folds the
-pairing dance into a config flow. Oven support was added in this fork against a live NV9900J, for
+pairing dance into a config flow. Oven support was contributed by [@carlhye](https://github.com/carlhye) against a live NV9900J, for
 owners hit by the 2026-12-15 SmartThings cloud cutoff.
 
 ## License
