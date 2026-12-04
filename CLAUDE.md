@@ -70,7 +70,9 @@ release-please opening a release PR does **not** satisfy this. That PR publishes
 
 Wait for CI to go green before pushing anything further. Do not stack commits on an unverified base.
 
-## Conventions- **Conventional Commits** (release-please): `feat:`, `fix:`, `docs:`, `chore:`, `ci:`, …
+## Conventions
+- **One change per PR** - see `CONTRIBUTING.md`.
+- **Conventional Commits** (release-please): `feat:`, `fix:`, `docs:`, `chore:`, `ci:`, …
   PR titles drive the changelog and version bump.
 - **Versioning:** release-please bumps `custom_components/samsung_dongle_local/manifest.json`
   `version` via `extra-files` (jsonpath `$.version`) and `.release-please-manifest.json`.
